@@ -55,6 +55,7 @@ export function tituloDoBloco(etapa: EtapaCigano | undefined, tiragens: Tiragem[
     return { titulo: `Jogo da cruz — monte ${etapa.posicao}: ${nome}`, cartas: monte ? cartasDoMonte(monte.cartas) : '' };
   }
   if (etapa.tipo === 'buzios') return { titulo: 'Jogo de búzios', cartas: '' };
+  if (etapa.tipo === 'compatibilidade') return { titulo: 'Compatibilidade amorosa', cartas: '' };
   if (etapa.tipo === 'sintese_cruz') return { titulo: 'Jogo da cruz', cartas: (cruz?.montes || []).map((m) => `${m.posicao}. ${m.nome}\n${cartasDoMonte(m.cartas)}`).join('\n\n') };
   const t = perguntas[etapa.indice - 1];
   return { titulo: `Pergunta ${etapa.indice}${t?.pergunta ? `: “${t.pergunta}”` : ''}`, cartas: t?.cartas ? cartasDoMonte(t.cartas) : '' };

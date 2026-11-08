@@ -77,7 +77,13 @@ export function parseSseChunk(buffer: string): { events: { event: string; data: 
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
 
 export async function ciganoChat(
-  payload: { messages: ChatTurn[]; consultaId?: string | null; etapa: EtapaCigano; dados?: DadosNatais | null },
+  payload: {
+    messages: ChatTurn[];
+    consultaId?: string | null;
+    etapa: EtapaCigano;
+    dados?: DadosNatais | null;
+    casal?: { a: DadosNatais | null; b: DadosNatais; pergunta: string } | null;
+  },
   handlers: { onDelta: (t: string) => void; onDone: (r: { text: string; emotion: CiganoEmocao; actions: CiganoAcao[] }) => void },
   signal?: AbortSignal,
 ): Promise<void> {
