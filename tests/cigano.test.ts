@@ -182,7 +182,7 @@ describe('Persona e comandos', () => {
     expect(promptDoCigano({ nowMs: 0, etapa: { tipo: 'sintese_cruz' } })).toMatch(/os 5 montes juntos[\s\S]+Ameaça dos pés:[\s\S]+Sua proteção:/);
     expect(promptDoCigano({ nowMs: 0, etapa: { tipo: 'pergunta', indice: 1 } })).toMatch(/Resposta: \(direto/);
     expect(promptDoCigano({ nowMs: 0, etapa: { tipo: 'apresentacao' } })).toMatch(/APRESENTAÇÃO — quem é a pessoa[\s\S]+Quem você é:[\s\S]+No amor:/);
-    expect(buildFrocSpeechPrompt('Olá.')).toMatch(/Ritmo ágil e dinâmico/);
+    expect(buildFrocSpeechPrompt('Olá.')).toMatch(/amigo próximo/);
     expect(p).toMatch(/05 de novembro de 2026/);
     expect(p).toMatch(/pedir_dados_outra_pessoa/);
     expect(saudacaoDoHorario(Date.UTC(2026, 10, 5, 13, 0))).toBe('bom dia');

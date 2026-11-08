@@ -9,7 +9,8 @@ export type CiganoIntent =
   | { kind: 'nova_consulta' }
   | { kind: 'abrir_mesa' }
   | { kind: 'fazer_cruz' }
-  | { kind: 'abrir_pagina'; page: 'interpretacoes' | 'consultas' };
+  | { kind: 'abrir_pagina'; page: 'interpretacoes' | 'consultas' }
+  | { kind: 'jogar_buzios'; pergunta: string };
 
 export function normalizar(text: string): string {
   return String(text || '')
@@ -27,6 +28,7 @@ const END_CHAT_RE = /\b(fecha|fechar|feche|encerra|encerrar|encerre|termina|term
 const DELETE_CHAT_RE = /\b(apaga|apagar|apague|exclui|excluir|exclua|deleta|deletar|limpa|limpar)\b.{0,14}\b(conversa|conversas|historico|chat)\b/;
 const NOVA_CONSULTA_RE = /\b(nova consulta|novo jogo|outra consulta|outra pessoa para jogar|novos dados|novo atendimento)\b/;
 const MESA_RE = /\b(abre|abra|abrir|abri|faz|faca|fazer|comeca|comecar|inicia|iniciar|joga|jogar|bota|tira|tirar)\b.{0,12}\b(mesa|jogo|cartas|abertura|baralho)\b|^(abre a mesa|pode jogar|joga|jogar|pode abrir)$/;
+const BUZIOS_RE = /\b(joga|jogar|jogue|abre|abrir|abra|faz|faca|fazer|bota|tira|tirar|consulta|consultar|lanca|lancar)\b.{0,14}\bbuzios?\b|^buzios?\b/;
 const CRUZ_RE = /\b(cruz|jogo da cruz|cinco montes|5 montes|aprofunda|aprofundar)\b/;
 
 export function detectarIntencao(text: string, ctx: { temConsulta: boolean; temAbertura: boolean; temCruz: boolean }): CiganoIntent | null {
@@ -40,6 +42,11 @@ export function detectarIntencao(text: string, ctx: { temConsulta: boolean; temA
   if (NOVA_CONSULTA_RE.test(n)) return { kind: 'nova_consulta' };
   if (/\b(interpretacoes|minhas leituras das cartas|significado das cartas)\b/.test(n) && /\b(abre|abrir|mostra|editar|ver)\b/.test(n)) return { kind: 'abrir_pagina', page: 'interpretacoes' };
   if (/\b(consultas antigas|historico de consultas|minhas consultas|consultas salvas)\b/.test(n)) return { kind: 'abrir_pagina', page: 'consultas' };
+  if (BUZIOS_RE.test(n)) {
+    // "joga os búzios pra saber se vou mudar de emprego" → a pergunta vai junto.
+    const pergunta = String(text).replace(/^.*?b[uú]zios?\b[\s,:-]*(?:(?:pra|para|sobre|e)\s+(?:saber\s+)?(?:se\s+)?)?/i, '').trim();
+    return { kind: 'jogar_buzios', pergunta: pergunta || 'O que os búzios mostram agora?' };
+  }
   if (CRUZ_RE.test(n) && ctx.temAbertura && !ctx.temCruz) return { kind: 'fazer_cruz' };
   if (MESA_RE.test(n) && ctx.temConsulta && !ctx.temAbertura) return { kind: 'abrir_mesa' };
   return null;

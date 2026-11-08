@@ -54,6 +54,13 @@ function extrairData(data: string) {
   let mes = 0;
   let ano = 0;
 
+  // O site guarda a data como AAAA-MM-DD. Antes isso era lido como dia=AAAA,
+  // o que errava ano/mês/dia pessoal, pináculos e desafios.
+  const iso = /^\s*(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(data || ''));
+  if (iso) {
+    return { dia: Number(iso[3]), mes: Number(iso[2]), ano: Number(iso[1]) };
+  }
+
   if (partes.length >= 3) {
     dia = partes[0] || 0;
     mes = partes[1] || 0;
@@ -122,19 +129,28 @@ function calcularMaturidade(nome: string, data: string): number {
   return reduzirNumero(calcularExpressao(nome) + calcularCaminhoVida(data));
 }
 
+/** Dia, mês e ano de hoje no horário de Brasília (o servidor roda em UTC). */
+function hojeBrasilia(hoje: Date): { dia: number; mes: number; ano: number } {
+  const partes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(hoje).split('-').map(Number);
+  return { ano: partes[0], mes: partes[1], dia: partes[2] };
+}
+
+/** Ano pessoal = dia + mês de nascimento + ano atual (cada um reduzido). */
 function calcularAnoPessoal(data: string, hoje = new Date()): number {
   const { dia, mes } = extrairData(data);
-  const anoAtual = hoje.getFullYear();
-
-  return reduzirNumero(somaDigitos(`${dia}${mes}${anoAtual}`));
+  const agora = hojeBrasilia(hoje);
+  return reduzirNumero(reduzirNumero(dia) + reduzirNumero(mes) + reduzirNumero(somaDigitos(String(agora.ano))));
 }
 
+/** Mês pessoal = ano pessoal + mês atual. */
 function calcularMesPessoal(data: string, hoje = new Date()): number {
-  return reduzirNumero(calcularAnoPessoal(data, hoje) + hoje.getMonth() + 1);
+  return reduzirNumero(calcularAnoPessoal(data, hoje) + hojeBrasilia(hoje).mes);
 }
 
+/** Dia pessoal = mês pessoal + dia atual. */
 function calcularDiaPessoal(data: string, hoje = new Date()): number {
-  return reduzirNumero(calcularMesPessoal(data, hoje) + hoje.getDate());
+  return reduzirNumero(calcularMesPessoal(data, hoje) + hojeBrasilia(hoje).dia);
 }
 
 function calcularPinaculos(data: string) {

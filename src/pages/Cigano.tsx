@@ -349,6 +349,12 @@ export function Cigano() {
     }
   }, [cancelar, enviar, falar]);
 
+  // Jogo de búzios de verdade: o servidor joga as 16 conchas e o Cigano interpreta.
+  const jogarBuzios = useCallback(async (pergunta: string) => {
+    setMessages((p) => [...p, { id: mid(), role: 'user', text: `Búzios: ${pergunta}` }]);
+    await enviar(`[BÚZIOS] ${pergunta}`, { hidden: true, etapa: { tipo: 'buzios' } });
+  }, [enviar]);
+
   const novaConsulta = () => {
     cancelar();
     setConsulta(null);
@@ -395,6 +401,16 @@ export function Cigano() {
       else if (a.name === 'pedir_dados_outra_pessoa') setOutraPara(a.pergunta);
       else if (a.name === 'open_page') { if (a.page === 'interpretacoes') navigate('/interpretacoes'); else if (a.page === 'consultas') { void carregarConsultas(); setMenu(true); } else if (a.page === 'termos') navigate('/termos'); else if (a.page === 'privacidade') navigate('/privacidade'); }
       else if (a.name === 'end_conversation') window.setTimeout(() => { pararOuvir(); }, 2500);
+      // Dados ditados por voz: o site preenche sozinho, sem formulário.
+      else if (a.name === 'registrar_dados_natais') {
+        setFormNatal(false);
+        await preverMapa({ fullName: a.fullName, birthDate: a.birthDate, birthTime: a.birthTime || null });
+      }
+      else if (a.name === 'registrar_outra_pessoa') {
+        setOutraPara(null);
+        void tirarPergunta(a.pergunta, { fullName: a.fullName, birthDate: a.birthDate, birthTime: a.birthTime || null });
+      }
+      else if (a.name === 'jogar_buzios') void jogarBuzios(a.pergunta);
     }
   }
 
@@ -470,6 +486,7 @@ export function Cigano() {
       if (it.kind === 'nova_consulta') { novaConsulta(); return; }
       if (it.kind === 'abrir_mesa') { if (preMapa) void abrirMesa(preMapa.dados); else setFormNatal(true); return; }
       if (it.kind === 'fazer_cruz') { void fazerCruz(); return; }
+      if (it.kind === 'jogar_buzios') { void jogarBuzios(it.pergunta); return; }
       if (it.kind === 'abrir_pagina') { if (it.page === 'interpretacoes') navigate('/interpretacoes'); else { void carregarConsultas(); setMenu(true); } return; }
     }
     if (loopRef.current || busyRef.current) cancelar();

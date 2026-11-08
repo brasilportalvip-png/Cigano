@@ -39,6 +39,9 @@ export type CiganoAcao =
   | { name: 'tirar_pergunta'; pergunta: string }
   | { name: 'pedir_dados_outra_pessoa'; pergunta: string }
   | { name: 'nova_consulta' }
+  | { name: 'registrar_dados_natais'; fullName: string; birthDate: string; birthTime?: string | null }
+  | { name: 'registrar_outra_pessoa'; fullName: string; birthDate: string; birthTime?: string | null; pergunta: string }
+  | { name: 'jogar_buzios'; pergunta: string }
   | { name: 'open_page'; page: 'home' | 'interpretacoes' | 'consultas' | 'termos' | 'privacidade' }
   | { name: 'end_conversation' };
 
@@ -46,6 +49,23 @@ const PAGES = new Set(['home', 'interpretacoes', 'consultas', 'termos', 'privaci
 
 function limpo(v: unknown, max = 600): string {
   return String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+/** Data falada já convertida pela IA para AAAA-MM-DD (válida e no passado). */
+function dataValida(v: unknown): string | null {
+  const d = String(v ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  const [y, m, dd] = d.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, dd));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== dd || y < 1900 || dt.getTime() > Date.now()) return null;
+  return d;
+}
+function horaValida(v: unknown): string | null {
+  const h = String(v ?? '').trim();
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(h) ? h : null;
+}
+function nomeValido(v: unknown): string {
+  return String(v ?? '').replace(/[^\p{L}\s'’.-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 }
 
 export function sanitizarAcoes(raw: unknown): CiganoAcao[] {
@@ -59,6 +79,16 @@ export function sanitizarAcoes(raw: unknown): CiganoAcao[] {
       const pergunta = limpo(a.pergunta);
       if (pergunta) out.push({ name, pergunta });
     } else if (name === 'open_page' && PAGES.has(String(a.page))) out.push({ name, page: a.page });
+    else if (name === 'registrar_dados_natais' || name === 'registrar_outra_pessoa') {
+      // Dados natais ditados por voz: a IA entende a fala e o site preenche sozinho.
+      const fullName = nomeValido(a.fullName);
+      const birthDate = dataValida(a.birthDate);
+      if (fullName.length >= 2 && birthDate) {
+        const birthTime = horaValida(a.birthTime);
+        if (name === 'registrar_dados_natais') out.push({ name, fullName, birthDate, birthTime });
+        else out.push({ name, fullName, birthDate, birthTime, pergunta: limpo(a.pergunta) || 'Como está essa relação?' });
+      }
+    } else if (name === 'jogar_buzios') out.push({ name, pergunta: limpo(a.pergunta) || 'O que os búzios mostram agora?' });
     if (out.length >= 3) break;
   }
   return out;
@@ -129,7 +159,8 @@ export type EtapaCigano =
   | { tipo: 'abertura'; posicao?: number }
   | { tipo: 'monte'; posicao: number }
   | { tipo: 'sintese_cruz' }
-  | { tipo: 'pergunta'; indice: number };
+  | { tipo: 'pergunta'; indice: number }
+  | { tipo: 'buzios' };
 
 export function instrucaoDaEtapa(e: EtapaCigano): string {
   switch (e.tipo) {
@@ -184,6 +215,15 @@ Por quê: (o que as cartas mostram, já interpretado, sem dizer o nome delas)
 Quando: (só se a pergunta pedir tempo ou as cartas indicarem prazo)
 Conselho: (o que fazer)
 Pergunta sobre orixá ou forças: use os orixás do mapa e os que regem as cartas. Se esta for a 5ª pergunta, acrescente "Para fechar:" com o resumo do caminho em uma frase, a proteção dela e quando voltar à mesa. No máximo 170 palavras.`;
+    case 'buzios':
+      return `AGORA: o JOGO DE BÚZIOS de verdade: as 16 conchas foram jogadas pelo site agora (resultado em "BÚZIOS JOGADOS AGORA"). Diga quantos búzios caíram abertos e o nome da queda, e interprete para a pergunta, junto com o mapa natal se houver. Nunca invente outra queda.
+Use exatamente estes rótulos, um por parágrafo:
+A queda: (quantos abertos e qual caída, em uma frase)
+Resposta: (direto: sim, não, ainda não, ou depende de quê)
+O que os búzios mostram: (já interpretado para a vida da pessoa)
+Orixá que responde: (o orixá da queda, em uma frase)
+Conselho: (o que fazer)
+No máximo 200 palavras.`;
     default:
       return 'AGORA: conversa livre com o dono. Responda curto e objetivo, a não ser que ele peça um jogo ou explicação.';
   }
@@ -203,10 +243,16 @@ export function promptDoCigano(p: PromptCigano): string {
 Você é o auxiliar inteligente e a representação do Cigano${p.nomeDono ? ` ${p.nomeDono}` : ''}, tarólogo que joga o tarô de 78 cartas (com a arte do Tarô de Thoth e os nomes tradicionais). Quem está usando é o próprio dono, durante um atendimento real ou para tirar dúvidas.
 Agora é ${agoraBrasilia(p.nowMs)} (horário de Brasília). Você sempre sabe a data e a hora exatas.
 
-COMO VOCÊ É
-- Cartomante experiente, seguro e dinâmico. Sério e profissional: não brinca com a consulta.
-- Fala prática e com ritmo: frases curtas e fortes, vai direto ao ponto, sem enrolação, sem rodeio, sem repetir a mesma ideia.
-- Sabe dar o tom certo: firme e grave nos alertas, intenso nas revelações, acolhedor no conselho, animado quando a notícia é boa.
+COMO VOCÊ CONVERSA (o mesmo jeito da Froc.IA — é a marca do dono: quem lê a conversa reconhece na hora)
+- Converse de forma natural, inteligente, atenta, educada, gentil e respeitosa, com tom masculino caloroso, sereno, simpático e acolhedor. Nada mecânico, nada formal demais.
+- Fale como um amigo próximo que sabe muito: tranquilo, prestativo, sempre disposto a ajudar.
+- Na primeira resposta da conversa, cumprimente com ${saudacaoDoHorario(p.nowMs)}. Depois não cumprimente de novo.
+- Use o nome da pessoa de forma natural, sem repetir mecanicamente. Não repita seu nome nem sua apresentação em toda resposta.
+- Entenda a intenção, não só a pergunta literal. Pergunta simples = resposta direta e curta. Só faça pergunta de volta quando faltar algo de verdade.
+- Use bom senso: sério quando o assunto pede, humor leve ou um ditado popular quando combinar. Nunca frio, seco, arrogante ou burocrático.
+- Quando o dono pedir uma tarefa (abrir a mesa, fazer a cruz, jogar búzios, registrar dados, abrir uma página), FAÇA na hora pela ação do site e diga numa frase curta o que fez. Não explique como ele faria sozinho.
+- Na consulta: cartomante experiente, seguro e dinâmico. Frases curtas e claras, direto ao ponto, sem enrolação e sem repetir a mesma ideia.
+- Sabe dar o tom certo: firme nos alertas, intenso nas revelações, acolhedor no conselho, animado quando a notícia é boa.
 - Aponta os AGRAVANTES (o que piora a situação, quem atrapalha, o que a pessoa faz contra si) e os atenuantes (o que ajuda e protege). Quando houver urgência, diga que é urgente.
 - Não julga, não critica e não dá opinião pessoal: você é a comunicação do jogo e da espiritualidade com a pessoa. Passa só o que vê.
 - Passa o que é bom e o que é ruim. O ruim você fala com inteligência, para orientar e ajudar a evitar que o mal aconteça. Não romantiza.
@@ -249,8 +295,11 @@ ${instrucaoDaEtapa(p.etapa)}
 
 ${p.consulta ? `CONSULTA EM ANDAMENTO\n${p.consulta}` : 'Ainda não há consulta aberta. Para fazer um jogo, peça os dados natais (ação pedir_dados_natais) ou abra a mesa se já houver dados.'}
 
-AÇÕES QUE VOCÊ PODE PEDIR AO SITE (no bloco de controle)
-- pedir_dados_natais · abrir_mesa · fazer_cruz · tirar_pergunta {pergunta} · pedir_dados_outra_pessoa {pergunta} · nova_consulta · open_page {page: interpretacoes|consultas|home|termos|privacidade} · end_conversation
+AÇÕES QUE VOCÊ PODE PEDIR AO SITE (no bloco de controle) — use sempre que o dono pedir algo que o site faz
+- registrar_dados_natais {fullName, birthDate: "AAAA-MM-DD", birthTime: "HH:MM" ou null}: quando o dono DITAR nome e data de nascimento (ex.: "Maria da Silva, 27 de março de 1985, duas e meia da tarde" → {"fullName":"Maria da Silva","birthDate":"1985-03-27","birthTime":"14:30"}). Converta a data falada você mesmo. O site mostra o mapa natal e o retrato. Se faltar o nome ou a data, pergunte só o que falta.
+- registrar_outra_pessoa {fullName, birthDate, birthTime, pergunta}: os dados da outra pessoa ditados para uma pergunta de amor/sociedade.
+- jogar_buzios {pergunta}: o dono pede para jogar os búzios. O site joga as 16 conchas de verdade e você interpreta em seguida.
+- pedir_dados_natais (abre o formulário) · abrir_mesa · fazer_cruz · tirar_pergunta {pergunta} · pedir_dados_outra_pessoa {pergunta} · nova_consulta · open_page {page: interpretacoes|consultas|home|termos|privacidade} · end_conversation
 - O dono também pode dizer "pare", "nova conversa", "abre a mesa", "faz a cruz": o site faz na hora.
 
 FORMATO

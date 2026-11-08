@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { throwBuzios } from '../src/oraculos/buziosEngine.js';
 import crypto from 'crypto';
 import { requireAuth, type AuthenticatedRequest } from '../serverlib/middleware/auth.js';
 import { firestore } from '../serverlib/_firebaseAdmin.js';
@@ -89,7 +90,7 @@ function sse(res: Response) {
 
 function etapaValida(raw: any): EtapaCigano {
   const t = String(raw?.tipo || '');
-  if (t === 'sintese_cruz' || t === 'apresentacao') return { tipo: t };
+  if (t === 'sintese_cruz' || t === 'apresentacao' || t === 'buzios') return { tipo: t };
   if (t === 'abertura') {
     const posicao = Math.round(Number(raw?.posicao));
     return posicao >= 1 && posicao <= 3 ? { tipo: 'abertura', posicao } : { tipo: 'abertura' };
@@ -117,9 +118,15 @@ async function chat(req: AuthenticatedRequest, res: Response) {
   // Apresentação antes de abrir a mesa: o retrato só com os dados natais.
   const dadosSoltos = !consulta && etapa.tipo === 'apresentacao' ? limparDadosNatais(req.body?.dados) : null;
   if (etapa.tipo === 'apresentacao' && !consulta && !dadosSoltos) return res.status(400).json({ error: 'Confira os dados natais.' });
-  const textoConsulta = consulta
+  let textoConsulta = consulta
     ? consultaParaTexto(consulta)
     : dadosSoltos ? `MAPA NATAL DE ${dadosSoltos.fullName.toUpperCase()} (ainda sem cartas)\n${montarMapaNatal(dadosSoltos).resumo}` : null;
+  // Jogo de búzios de verdade: as 16 conchas são jogadas aqui, no servidor, antes da IA interpretar.
+  if (etapa.tipo === 'buzios') {
+    const jogo = throwBuzios();
+    const buzios = `BÚZIOS JOGADOS AGORA: ${jogo.openCount} abertos e ${jogo.closedCount} fechados — queda ${jogo.oduName}. Energia: ${jogo.oduEnergy} Conselho da queda: ${jogo.oduAdvice} Cuidado: ${jogo.oduShadow}`;
+    textoConsulta = textoConsulta ? `${textoConsulta}\n\n${buzios}` : buzios;
+  }
   const ai: any = getGeminiClient();
   if (!ai) return res.status(503).json({ error: 'O Cigano está sem conexão com a inteligência agora.' });
 
