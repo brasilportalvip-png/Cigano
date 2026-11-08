@@ -23,16 +23,18 @@ export function cleanSpeechText(value: string): string {
     .slice(0, MAX_SPEECH_CHARACTERS);
 }
 
-/** Voz do Cigano: a mesma voz masculina do Froc.IA, com ritmo de cartomante — ágil e com tom certo. */
+/**
+ * Voz do Cigano = EXATAMENTE a voz da Froc.IA (mesmo modelo, mesma voz "Charon" e mesmo
+ * texto de direção). É a marca do dono: quem ouve reconhece a Froc na hora.
+ */
 export function buildFrocSpeechPrompt(text: string): string {
   const transcript = cleanSpeechText(text);
   if (!transcript) throw new Error('speech_text_empty');
   return [
     'Leia exatamente o conteúdo delimitado ao final, sem alterar a fala.',
-    'Fale em português brasileiro com voz masculina adulta, firme e envolvente: um cigano cartomante experiente atendendo.',
-    'Ritmo ágil e dinâmico, um pouco mais rápido que uma conversa calma. Pausas curtas: nada de silêncios longos entre as frases.',
-    'Varie o tom com o sentido: grave e firme nos alertas e perigos, intenso nas revelações, acolhedor nos conselhos, animado nas boas notícias.',
-    'Nunca soe como robô, locutor ou leitura arrastada.',
+    'Fale em português brasileiro com voz masculina adulta, natural, calorosa e amigável.',
+    'Soa como um amigo próximo conversando com tranquilidade: educado, simpático, gentil e sempre disposto a ajudar.',
+    'Use ritmo humano, pausas naturais e entonação acolhedora, sem soar como robô ou locutor.',
     `<fala>${transcript}</fala>`,
   ].join('\n');
 }

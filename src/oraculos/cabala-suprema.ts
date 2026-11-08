@@ -1,3 +1,4 @@
+import { calculateCabala } from './cabalaEngine.js';
 export interface CabalaInput {
   fullName: string;
   birthDate: string;
@@ -154,8 +155,18 @@ export function buildCabalaSuprema(input: CabalaInput) {
 
   const tema = detectarTema(pergunta);
 
-  const anjoGuardiao = selecionarAnjo(nome, nascimento, pergunta);
-  const sephirah = selecionarSephirah(nome, nascimento, pergunta);
+  // Anjo e sephirah pela DATA de nascimento (mesmo cálculo do mapa natal).
+  // Antes saíam de uma soma das letras com a pergunta: mudavam a cada pergunta e
+  // contradiziam o anjo mostrado no mapa.
+  let anjoGuardiao = selecionarAnjo(nome, nascimento, pergunta);
+  let sephirah = selecionarSephirah(nome, nascimento, pergunta);
+  try {
+    const porData = calculateCabala(nascimento);
+    anjoGuardiao = porData.guardianAngel.name;
+    sephirah = SEPHIROT[Math.max(0, Math.min(SEPHIROT.length - 1, porData.sephirahNumber - 1))];
+  } catch {
+    // Data inválida: mantém a seleção antiga só para não deixar a consulta sem cabala.
+  }
   const correcaoEspiritual = selecionarCorrecao(sephirah, tema);
 
   const resumoParaCigano = `
