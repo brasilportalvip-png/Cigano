@@ -32,6 +32,9 @@ export function aberturaDaMesa(nome: string): string[] {
   return [...SAUDACAO_MESA, ORACAO_MESA, ...chamadoDoNome(nome)];
 }
 
+/** Dados natais que a IA entendeu da fala (já validados). */
+export interface DadosFalados { fullName: string; birthDate: string; birthTime: string | null }
+
 export type CiganoAcao =
   | { name: 'pedir_dados_natais' }
   | { name: 'abrir_mesa' }
@@ -42,6 +45,7 @@ export type CiganoAcao =
   | { name: 'registrar_dados_natais'; fullName: string; birthDate: string; birthTime?: string | null }
   | { name: 'registrar_outra_pessoa'; fullName: string; birthDate: string; birthTime?: string | null; pergunta: string }
   | { name: 'jogar_buzios'; pergunta: string }
+  | { name: 'comparar_casal'; pessoa1: DadosFalados | null; pessoa2: DadosFalados; pergunta: string }
   | { name: 'open_page'; page: 'home' | 'interpretacoes' | 'consultas' | 'termos' | 'privacidade' }
   | { name: 'end_conversation' };
 
@@ -88,6 +92,15 @@ export function sanitizarAcoes(raw: unknown): CiganoAcao[] {
         if (name === 'registrar_dados_natais') out.push({ name, fullName, birthDate, birthTime });
         else out.push({ name, fullName, birthDate, birthTime, pergunta: limpo(a.pergunta) || 'Como está essa relação?' });
       }
+    } else if (name === 'comparar_casal') {
+      // Compatibilidade direta: sem abrir a mesa. A pessoa 1 pode ser a da consulta aberta.
+      const pessoa = (p: any): DadosFalados | null => {
+        const fullName = nomeValido(p?.fullName);
+        const birthDate = dataValida(p?.birthDate);
+        return fullName.length >= 2 && birthDate ? { fullName, birthDate, birthTime: horaValida(p?.birthTime) } : null;
+      };
+      const pessoa2 = pessoa(a.pessoa2);
+      if (pessoa2) out.push({ name, pessoa1: pessoa(a.pessoa1), pessoa2, pergunta: limpo(a.pergunta) || 'Como é a compatibilidade desse casal?' });
     } else if (name === 'jogar_buzios') out.push({ name, pergunta: limpo(a.pergunta) || 'O que os búzios mostram agora?' });
     if (out.length >= 3) break;
   }
@@ -160,7 +173,8 @@ export type EtapaCigano =
   | { tipo: 'monte'; posicao: number }
   | { tipo: 'sintese_cruz' }
   | { tipo: 'pergunta'; indice: number }
-  | { tipo: 'buzios' };
+  | { tipo: 'buzios' }
+  | { tipo: 'compatibilidade' };
 
 export function instrucaoDaEtapa(e: EtapaCigano): string {
   switch (e.tipo) {
@@ -215,6 +229,17 @@ Por quê: (o que as cartas mostram, já interpretado, sem dizer o nome delas)
 Quando: (só se a pergunta pedir tempo ou as cartas indicarem prazo)
 Conselho: (o que fazer)
 Pergunta sobre orixá ou forças: use os orixás do mapa e os que regem as cartas. Se esta for a 5ª pergunta, acrescente "Para fechar:" com o resumo do caminho em uma frase, a proteção dela e quando voltar à mesa. No máximo 170 palavras.`;
+    case 'compatibilidade':
+      return `AGORA: a COMPATIBILIDADE AMOROSA direta (sem cartas), pela "COMPARAÇÃO DOS DADOS NATAIS" e pelos dois mapas. Responda a pergunta do dono sobre o casal.
+Não diga nomes técnicos (números, elementos, sephirah, odù): só o que significam para os dois. Use o primeiro nome de cada um.
+Use exatamente estes rótulos, um por parágrafo:
+Resumo do casal: (a resposta direta em 2 frases: combinam ou não, e por quê)
+Como cada um ama: (o jeito de amar de cada um, uma frase para cada)
+Onde combinam: (o que une os dois)
+Onde travam: (o que gera briga, ciúme ou distância — seja franco)
+Futuro da relação: (para onde isso tende a ir)
+Conselho: (o que fazer para dar certo, ou para se proteger)
+No máximo 260 palavras.`;
     case 'buzios':
       return `AGORA: o JOGO DE BÚZIOS de verdade: as 16 conchas foram jogadas pelo site agora (resultado em "BÚZIOS JOGADOS AGORA"). Diga quantos búzios caíram abertos e o nome da queda, e interprete para a pergunta, junto com o mapa natal se houver. Nunca invente outra queda.
 Use exatamente estes rótulos, um por parágrafo:
@@ -298,6 +323,7 @@ ${p.consulta ? `CONSULTA EM ANDAMENTO\n${p.consulta}` : 'Ainda não há consulta
 AÇÕES QUE VOCÊ PODE PEDIR AO SITE (no bloco de controle) — use sempre que o dono pedir algo que o site faz
 - registrar_dados_natais {fullName, birthDate: "AAAA-MM-DD", birthTime: "HH:MM" ou null}: quando o dono DITAR nome e data de nascimento (ex.: "Maria da Silva, 27 de março de 1985, duas e meia da tarde" → {"fullName":"Maria da Silva","birthDate":"1985-03-27","birthTime":"14:30"}). Converta a data falada você mesmo. O site mostra o mapa natal e o retrato. Se faltar o nome ou a data, pergunte só o que falta.
 - registrar_outra_pessoa {fullName, birthDate, birthTime, pergunta}: os dados da outra pessoa ditados para uma pergunta de amor/sociedade.
+- comparar_casal {pessoa1: {fullName, birthDate, birthTime} ou null, pessoa2: {...}, pergunta}: COMPATIBILIDADE AMOROSA direta, sem abrir a mesa e sem gastar pergunta. Ex.: "compara a Maria, 27 de março de 1985, com o João, 2 de janeiro de 1980". Se o dono só disser a outra pessoa, use pessoa1 = null (o site usa a pessoa da consulta aberta).
 - jogar_buzios {pergunta}: o dono pede para jogar os búzios. O site joga as 16 conchas de verdade e você interpreta em seguida.
 - pedir_dados_natais (abre o formulário) · abrir_mesa · fazer_cruz · tirar_pergunta {pergunta} · pedir_dados_outra_pessoa {pergunta} · nova_consulta · open_page {page: interpretacoes|consultas|home|termos|privacidade} · end_conversation
 - O dono também pode dizer "pare", "nova conversa", "abre a mesa", "faz a cruz": o site faz na hora.

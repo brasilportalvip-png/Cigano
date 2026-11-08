@@ -210,7 +210,7 @@ export function Cigano() {
   };
 
   // ---------------- Conversa com a IA ----------------
-  const enviar = useCallback(async (texto: string, o: { hidden?: boolean; etapa?: EtapaCigano; dados?: DadosNatais | null } = {}) => {
+  const enviar = useCallback(async (texto: string, o: { hidden?: boolean; etapa?: EtapaCigano; dados?: DadosNatais | null; casal?: { a: DadosNatais | null; b: DadosNatais; pergunta: string } | null } = {}) => {
     const limpo = texto.trim();
     if (!limpo) return;
     const gen = genRef.current;
@@ -232,7 +232,7 @@ export function Cigano() {
     let buf = '';
     let acoes: CiganoAcao[] = [];
     try {
-      await ciganoChat({ messages: historico, consultaId: consultaRef.current?.id || null, etapa: o.etapa || { tipo: 'conversa' }, dados: o.dados || null }, {
+      await ciganoChat({ messages: historico, consultaId: consultaRef.current?.id || null, etapa: o.etapa || { tipo: 'conversa' }, dados: o.dados || null, casal: o.casal || null }, {
         onDelta: (piece) => {
           if (gen !== genRef.current) return;
           setMessages((p) => p.map((m) => (m.id === r.id ? { ...m, text: m.text + piece } : m)));
@@ -411,6 +411,13 @@ export function Cigano() {
         void tirarPergunta(a.pergunta, { fullName: a.fullName, birthDate: a.birthDate, birthTime: a.birthTime || null });
       }
       else if (a.name === 'jogar_buzios') void jogarBuzios(a.pergunta);
+      else if (a.name === 'comparar_casal') {
+        // Pessoa 1: a dita agora, ou a da consulta aberta, ou a do mapa que está na tela.
+        const p1 = a.pessoa1 || consultaRef.current?.dados || preMapa?.dados || null;
+        if (!p1) { nota('Para a compatibilidade, me diga também o nome e a data de nascimento da primeira pessoa.'); continue; }
+        setMessages((p) => [...p, { id: mid(), role: 'user', text: `Compatibilidade: ${p1.fullName} e ${a.pessoa2.fullName}` }]);
+        void enviar(`[COMPATIBILIDADE] ${a.pergunta}`, { hidden: true, etapa: { tipo: 'compatibilidade' }, casal: { a: p1, b: a.pessoa2, pergunta: a.pergunta } });
+      }
     }
   }
 

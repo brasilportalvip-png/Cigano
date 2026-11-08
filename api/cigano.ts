@@ -90,7 +90,7 @@ function sse(res: Response) {
 
 function etapaValida(raw: any): EtapaCigano {
   const t = String(raw?.tipo || '');
-  if (t === 'sintese_cruz' || t === 'apresentacao' || t === 'buzios') return { tipo: t };
+  if (t === 'sintese_cruz' || t === 'apresentacao' || t === 'buzios' || t === 'compatibilidade') return { tipo: t };
   if (t === 'abertura') {
     const posicao = Math.round(Number(raw?.posicao));
     return posicao >= 1 && posicao <= 3 ? { tipo: 'abertura', posicao } : { tipo: 'abertura' };
@@ -121,6 +121,19 @@ async function chat(req: AuthenticatedRequest, res: Response) {
   let textoConsulta = consulta
     ? consultaParaTexto(consulta)
     : dadosSoltos ? `MAPA NATAL DE ${dadosSoltos.fullName.toUpperCase()} (ainda sem cartas)\n${montarMapaNatal(dadosSoltos).resumo}` : null;
+  // Compatibilidade amorosa direta: compara os dois mapas sem precisar abrir a mesa.
+  if (etapa.tipo === 'compatibilidade') {
+    const casal = req.body?.casal || {};
+    const pessoa1 = limparDadosNatais(casal.a) || consulta?.dados || null;
+    const pessoa2 = limparDadosNatais(casal.b);
+    if (!pessoa1 || !pessoa2) return res.status(400).json({ error: 'Para a compatibilidade preciso do nome e da data de nascimento das duas pessoas.' });
+    const pergunta = String(casal.pergunta || 'Como é a compatibilidade desse casal?').slice(0, 300);
+    textoConsulta = [
+      `PERGUNTA DO DONO: ${pergunta}`,
+      `MAPA NATAL DE ${pessoa1.fullName.toUpperCase()}\n${montarMapaNatal(pessoa1).resumo.slice(0, 7000)}`,
+      compararDadosNatais(pessoa1, pessoa2, pergunta),
+    ].join('\n\n');
+  }
   // Jogo de búzios de verdade: as 16 conchas são jogadas aqui, no servidor, antes da IA interpretar.
   if (etapa.tipo === 'buzios') {
     const jogo = throwBuzios();
