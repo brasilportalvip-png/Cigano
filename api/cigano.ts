@@ -11,6 +11,7 @@ import { CARTAS_POR_JOGO, MAX_PERGUNTAS, montarAbertura, montarCruz, tirarCartas
 import { compararDadosNatais, limparDadosNatais, montarMapaNatal } from '../src/cigano/natal.js';
 import { consultaParaTexto, perguntasUsadas, type ConsultaCigano } from '../src/cigano/consulta.js';
 import { prefixoSeguro, promptDoCigano, separarResposta, type EtapaCigano } from '../src/cigano/persona.js';
+import { ORACULO_IDS, oraculoAstrologia, oraculoBuzios, oraculoCabala, oraculoCompatibilidade, oraculoNumerologia, oraculoOdu, oraculoTarot, promptOraculo, type OraculoId, type PreparoOraculo } from '../src/cigano/seteOraculos.js';
 
 /**
  * Magia do Tarot — o Reino Encantado das Cartas: tudo do Cigano numa função só.
@@ -187,6 +188,45 @@ async function chat(req: AuthenticatedRequest, res: Response) {
   res.end();
 }
 
+/** Um dos 7 oráculos: calcula/joga agora e a IA escreve a leitura profunda daquele oráculo. */
+async function oraculo(req: AuthenticatedRequest, res: Response) {
+  const id = String(req.body?.id || '') as OraculoId;
+  if (!ORACULO_IDS.includes(id)) return res.status(400).json({ error: 'Oráculo desconhecido.' });
+  const dados = limparDadosNatais(req.body?.dados);
+  if (!dados) return res.status(400).json({ error: 'Confira nome completo e data de nascimento.' });
+  const outra = req.body?.outra ? limparDadosNatais(req.body.outra) : null;
+  if (id === 'compatibilidade' && !outra) return res.status(400).json({ error: 'Para a compatibilidade preciso do nome e da data de nascimento da outra pessoa.' });
+  const agora = Date.now();
+  const preparo: PreparoOraculo | null =
+    id === 'tarot' ? oraculoTarot(dados, await baralhoDoDono(), agora)
+      : id === 'astrologia' ? oraculoAstrologia(dados, agora)
+        : id === 'numerologia' ? oraculoNumerologia(dados, agora)
+          : id === 'cabala' ? oraculoCabala(dados, agora)
+            : id === 'odu' ? oraculoOdu(dados, agora)
+              : id === 'buzios' ? oraculoBuzios(dados, agora)
+                : oraculoCompatibilidade(dados, outra, agora);
+  if (!preparo) return res.status(400).json({ error: 'Faltam dados para este oráculo.' });
+  const publico = { id: preparo.id, titulo: preparo.titulo, fatos: preparo.fatos, jogo: preparo.jogo || null };
+  const ai: any = getGeminiClient();
+  if (!ai) return res.json({ oraculo: publico, leitura: null, erro: 'O Cigano está sem conexão com a inteligência agora.' });
+  const systemInstruction = promptOraculo(id, { nowMs: agora, nomeDono: String(req.user?.fullName || '').split(' ')[0] || null });
+  const contents = [{ role: 'user', parts: [{ text: `DADOS CALCULADOS DESTE ORÁCULO:\n${preparo.base}\n\nEscreva agora a leitura completa.` }] }];
+  for (const candidate of MODEL_CHAIN) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120_000);
+    try {
+      const r: any = await ai.models.generateContent({ model: candidate, contents, config: { systemInstruction, temperature: 0.85, maxOutputTokens: 6000, abortSignal: controller.signal } });
+      clearTimeout(timer);
+      const texto = String(r?.text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+      if (texto.length > 200) return res.json({ oraculo: publico, leitura: texto, model: candidate });
+    } catch (err: any) {
+      clearTimeout(timer);
+      console.warn('[Cigano] oráculo', id, candidate, String(err?.message || err).slice(0, 160));
+    }
+  }
+  return res.json({ oraculo: publico, leitura: null, erro: 'A leitura não veio agora. Toque em "Ler de novo".' });
+}
+
 async function fala(res: Response, text: string) {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!text) return res.status(400).json({ error: 'Texto vazio.' });
@@ -218,7 +258,7 @@ export default async function handler(req: AuthenticatedRequest, res: Response) 
   try {
     if (!(await exigirDono(req, res))) return;
     const uid = req.user!.uid;
-    const limite = await checkRateLimit(`cigano:${uid}:${o}`, o === 'fala' ? 120 : 60, 60_000);
+    const limite = await checkRateLimit(`cigano:${uid}:${o}`, o === 'fala' ? 120 : o === 'oraculo' ? 30 : 60, 60_000);
     if (!limite.allowed) return res.status(429).json({ error: 'Muitas ações em sequência. Aguarde alguns segundos.' });
 
     if (req.method === 'GET') {
@@ -294,6 +334,8 @@ export default async function handler(req: AuthenticatedRequest, res: Response) 
       }
       case 'chat':
         return chat(req, res);
+      case 'oraculo':
+        return oraculo(req, res);
       case 'fala':
         return fala(res, cleanSpeechText(String(req.body?.text || '')));
       case 'escuta': {

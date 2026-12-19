@@ -10,7 +10,8 @@ import { listChats, saveChat, deleteChat, newChatId, formatChatDate, type SavedC
 import { aberturaDaMesa, agoraBrasilia, chamadoDoNome, saudacaoDoHorario, type CiganoAcao, type CiganoEmocao, type EtapaCigano } from '../cigano/persona.js';
 import { MAX_PERGUNTAS, type CartaCigano, type Tiragem } from '../cigano/metodo.js';
 import { detectarIntencao, envolveOutraPessoa, mandouParar, normalizar, pareceEco } from '../cigano/intents.js';
-import { BotaoCopiar, DetalheCarta, MapaNatalPainel, MesaTiragem, TextoComRotulos } from '../components/cigano/Mesa.js';
+import { BotaoCopiar, DetalheCarta, MesaTiragem, TextoComRotulos } from '../components/cigano/Mesa.js';
+import { SeteOraculos } from '../components/cigano/SeteOraculos.js';
 import { textoDaConsulta, textoDoBloco, tituloDoBloco } from '../cigano/copiar.js';
 import { PERGUNTAS_PRONTAS } from '../cigano/perguntas.js';
 import { useInstalarApp } from '../cigano/client/instalar.js';
@@ -520,10 +521,8 @@ export function Cigano() {
   const preverMapa = async (dados: DadosNatais) => {
     setCarregando(true);
     setErro(null);
-    let ok = false;
-    try { setPreMapa(await cigano.natal(dados)); ok = true; } catch (e: any) { setErro(e?.message || 'Dados inválidos.'); } finally { setCarregando(false); }
-    // O retrato: o Cigano mostra que conhece a pessoa antes de abrir a mesa.
-    if (ok) void enviar(`[RETRATO NATAL] Apresente ${dados.fullName}.`, { hidden: true, etapa: { tipo: 'apresentacao' }, dados });
+    // Os 7 oráculos saem juntos no painel (SeteOraculos), cada um com a sua leitura.
+    try { setPreMapa(await cigano.natal(dados)); } catch (e: any) { setErro(e?.message || 'Dados inválidos.'); } finally { setCarregando(false); }
   };
 
   const tiragemPorId = (id?: string): Tiragem | undefined => consulta?.tiragens.find((t) => t.id === id);
@@ -586,8 +585,8 @@ export function Cigano() {
 
       <main className="relative flex-1 min-h-0 w-full max-w-4xl mx-auto flex flex-col">
         <div ref={listaRef} className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 space-y-3" data-testid="cigano-conversa">
-          {consulta && <MapaNatalPainel nome={consulta.dados.fullName} nascimento={consulta.dados.birthDate} hora={consulta.dados.birthTime} itens={consulta.mapaItens} retrato={retratoMsg?.text} lendo={retratoMsg ? !!retratoMsg.streaming : fase === 'thinking'} onPedirRetrato={() => void enviar(`[RETRATO NATAL] Apresente ${consulta.dados.fullName}.`, { hidden: true, etapa: { tipo: 'apresentacao' }, dados: consulta.dados })} />}
-          {!consulta && preMapa && <MapaNatalPainel nome={preMapa.dados.fullName} nascimento={preMapa.dados.birthDate} hora={preMapa.dados.birthTime} itens={preMapa.itens} retrato={retratoMsg?.text} lendo={retratoMsg ? !!retratoMsg.streaming : fase === 'thinking'} onPedirRetrato={() => void enviar(`[RETRATO NATAL] Apresente ${preMapa.dados.fullName}.`, { hidden: true, etapa: { tipo: 'apresentacao' }, dados: preMapa.dados })} />}
+          {/* Os 7 oráculos da pessoa, abertos um embaixo do outro (substituem o retrato único). */}
+          {(consulta?.dados || preMapa?.dados) && <SeteOraculos dados={(consulta?.dados || preMapa?.dados)!} />}
 
           {!visiveis.length && !formNatal && !preMapa && (
             <div className="flex flex-col items-center text-center gap-4 pt-6">
@@ -635,7 +634,7 @@ export function Cigano() {
                 <button type="button" onClick={() => setPreMapa(null)} className="h-12 px-4 rounded-xl border border-white/20 text-slate-300 text-sm cursor-pointer">Corrigir dados</button>
               </div>
             ) : (
-              <FormDados testId="form-natal" titulo="Dados natais de quem chegou" botao="Ver o mapa natal" carregando={carregando} onSubmit={preverMapa} onCancel={() => setFormNatal(false)} />
+              <FormDados testId="form-natal" titulo="Dados natais de quem chegou" botao="Abrir os 7 oráculos" carregando={carregando} onSubmit={preverMapa} onCancel={() => setFormNatal(false)} />
             )
           )}
 

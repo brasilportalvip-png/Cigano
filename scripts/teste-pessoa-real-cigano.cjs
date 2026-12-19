@@ -45,17 +45,14 @@ const passo = (ok, texto) => { resultados.push(`${ok ? '✅ OK ' : '❌ ERRO'} $
     await page.getByTestId('form-natal-data').fill('1990-05-10');
     await page.getByTestId('form-natal-hora').fill('14:30');
     await page.getByTestId('form-natal-ok').click();
-    await page.getByTestId('mapa-natal').waitFor({ timeout: 30000 });
-    // O Cigano escreve o retrato dentro do painel, em português simples.
-    await page.waitForFunction(() => (document.querySelector('[data-testid="retrato-cigano"]')?.textContent || '').includes('Como alinhar'), null, { timeout: 120000 });
-    const retrato = await page.getByTestId('retrato-cigano').innerText();
-    passo(/Quem você é/i.test(retrato) && /O que você veio viver/i.test(retrato) && /Como alinhar/i.test(retrato), 'o Cigano apresentou o retrato: quem é, o que veio viver e como alinhar');
-    passo(!/Caminho de vida|Ano pessoal|Sephirah/i.test(retrato), 'retrato sem nomes técnicos');
-    // Os nomes técnicos ficam guardados para o tarólogo.
-    await page.getByTestId('mapa-tecnico-botao').click();
-    const mapa = await page.getByTestId('mapa-tecnico').innerText();
-    passo(/Signo solar/.test(mapa) && /Caminho de vida/.test(mapa) && /Anjo guardião/.test(mapa) && /Orixás que regem/i.test(mapa) && /Ano pessoal/i.test(mapa), 'mapa técnico completo guardado: essência, alma, amor e dinheiro, orixás, momento atual e sorte');
-    passo((await page.locator('[data-testid^="mapa-grupo-"]').count()) >= 6, 'mapa técnico com os 6 assuntos');
+    await page.getByTestId('sete-oraculos').waitFor({ timeout: 30000 });
+    // Os 7 oráculos: os 6 da pessoa saem juntos, cada um com o seu jogo e a sua leitura.
+    for (const id of ['tarot', 'astrologia', 'numerologia', 'cabala', 'odu', 'buzios']) {
+      await page.waitForFunction((x) => (document.querySelector(`[data-testid="oraculo-${x}"]`)?.textContent || '').includes('Conselho do Cigano'), id, { timeout: 180000 });
+    }
+    passo(true, 'os 6 oráculos da pessoa saíram com leitura completa');
+    passo(await page.getByTestId('jogo-cartas').isVisible() && await page.getByTestId('jogo-buzios').isVisible() && await page.getByTestId('jogo-opele').isVisible(), 'cartas, búzios e opelê aparecem jogados');
+    passo(await page.getByTestId('form-compatibilidade').isVisible(), 'compatibilidade pede os dados da outra pessoa');
     passo(/MAGIA DO TAROT/.test(await page.locator('body').innerText()) && !/crenças/i.test(await page.locator('header').innerText()), 'nome certo: Magia do Tarot');
     await page.getByTestId('cigano-audio').click();
     passo(/desligado/i.test(await page.getByTestId('cigano-audio').innerText()), 'botão de áudio desliga');
@@ -93,7 +90,7 @@ const passo = (ok, texto) => { resultados.push(`${ok ? '✅ OK ' : '❌ ERRO'} $
     passo(true, 'pergunta 1 de 5 (pronta): 7 cartas e resposta do Cigano');
     await page.getByTestId('copiar-consulta').click();
     const tudo = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
-    passo(/RETRATO NATAL/.test(tudo) && /PERGUNTA 1/.test(tudo), 'copiar consulta inteira');
+    passo(/PERGUNTA 1/.test(tudo), 'copiar consulta inteira');
     const manifesto = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).ok);
     passo(manifesto, 'aplicativo instalável (manifest no ar)');
     await page.screenshot({ path: 'teste-pessoa-real-cigano.png', fullPage: false });
