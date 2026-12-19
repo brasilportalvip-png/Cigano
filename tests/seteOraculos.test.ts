@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { MEJIS, lancarOpele, oduDeNascimento, oduIfa, todosOsOdus, textoDoMeji, mejiPorMarcas } from '../src/oraculos/ifa';
+import { ORACULO_IDS, oraculoAstrologia, oraculoBuzios, oraculoCabala, oraculoCompatibilidade, oraculoNumerologia, oraculoOdu, oraculoTarot, promptOraculo, CASAS_TAROT } from '../src/cigano/seteOraculos';
+import { embaralharBaralho } from '../src/cigano/baralho';
+
+const NOW = Date.parse('2026-12-19T20:00:00Z');
+const maria = { fullName: 'Maria Aparecida Souza', birthDate: '1985-07-14', birthTime: null };
+const joao = { fullName: 'João Carlos Lima', birthDate: '1982-03-02', birthTime: '08:15' };
+const seq = (bits: number[]) => { let i = 0; return () => bits[i++ % bits.length]; };
+
+describe('Ifá: 16 Méjì, opelê e 256 caminhos', () => {
+  it('16 Méjì com sinais únicos e texto do dono para todos', () => {
+    expect(MEJIS).toHaveLength(16);
+    expect(new Set(MEJIS.map((m) => m.marcas.join(''))).size).toBe(16);
+    for (const m of MEJIS) expect(textoDoMeji(m)?.significado).toBeTruthy();
+  });
+  it('256 caminhos, numerados de 1 a 256 sem repetir', () => {
+    const t = todosOsOdus();
+    expect(t).toHaveLength(256);
+    expect(t.map((o) => o.numero)).toEqual(Array.from({ length: 256 }, (_, i) => i + 1));
+    expect(t[0].nome).toBe('Ogbè Méjì');
+    expect(t[16].nome).toBe('Ogbè Ọ̀yẹ̀kú');
+  });
+  it('opelê: as 8 metades viram as duas pernas', () => {
+    const r = lancarOpele(seq([0, 0, 0, 0, 1, 1, 1, 1])); // I I I I | II II II II
+    expect(r.odu.direita.nome).toBe('Ogbè');
+    expect(r.odu.esquerda.nome).toBe('Ọ̀yẹ̀kú');
+    expect(r.odu.meji).toBe(false);
+    expect(mejiPorMarcas([2, 1, 2, 1]).nome).toBe('Òfún');
+    expect(oduIfa(MEJIS[2], MEJIS[2]).nome).toBe('Ìwòrì Méjì');
+  });
+  it('odù de nascimento pela data: soma dos dígitos até 1–16, com a conta', () => {
+    const r = oduDeNascimento('1985-07-14'); // 1+4+0+7+1+9+8+5 = 35 → 8
+    expect(r.soma).toBe(8);
+    expect(r.meji.nome).toBe('Ọ̀kànràn');
+    expect(r.conta).toBe('1+4+0+7+1+9+8+5 = 35 → 3+5 = 8');
+    expect(oduDeNascimento('2000-01-07').soma).toBe(10); // 0+7+0+1+2+0+0+0 = 10
+  });
+});
+
+describe('Os 7 oráculos: dados calculados de verdade, sem inventar', () => {
+  it('Tarô: 7 casas, 7 cartas diferentes, com imagem e base para a IA', () => {
+    const t = oraculoTarot(maria, embaralharBaralho(), NOW);
+    expect(t.fatos).toHaveLength(7);
+    expect(t.jogo?.tipo).toBe('cartas');
+    const ids = (t.jogo as any).cartas.map((c: any) => c.id);
+    expect(new Set(ids).size).toBe(7);
+    for (const c of CASAS_TAROT) expect(t.base).toContain(c.casa.toUpperCase());
+  });
+  it('Astrologia: Sol em Câncer em 14/07/1985, planetas reais e aviso de Lua sem hora', () => {
+    const a = oraculoAstrologia(maria, NOW);
+    expect(a.fatos.find((f) => f.rotulo === 'Sol')!.valor).toMatch(/^Câncer/);
+    expect(a.fatos.map((f) => f.rotulo)).toEqual(expect.arrayContaining(['Lua', 'Mercúrio', 'Vênus', 'Marte', 'Júpiter', 'Saturno']));
+    expect(a.base).toMatch(/CÉU DE HOJE/);
+    expect(a.base).toMatch(/Ascendente e casas: não calculados/);
+  });
+  it('Numerologia e Cabala trazem os números e o anjo do período', () => {
+    const n = oraculoNumerologia(maria, NOW);
+    expect(n.fatos.find((f) => f.rotulo === 'Caminho de vida')!.valor).toBe('8');
+    expect(n.base).toMatch(/Idade atual: 41 anos/);
+    const c = oraculoCabala(maria, NOW);
+    expect(c.fatos[0].valor).toMatch(/^Melahel \(nº 23 dos 72\)/);
+  });
+  it('Odù: nascimento pela data + opelê lançado agora', () => {
+    const o = oraculoOdu(maria, NOW, seq([0, 1, 1, 0, 0, 1, 1, 0])); // Òdí | Òdí → Méjì
+    expect(o.fatos[0].valor).toBe('Ọ̀kànràn Méjì');
+    expect(o.fatos[1].valor).toBe('Òdí Méjì');
+    expect(o.jogo?.tipo).toBe('opele');
+    expect(o.base).toMatch(/OPELÊ LANÇADO AGORA/);
+  });
+  it('Búzios: 16 conchas jogadas, a queda é o número de abertos', () => {
+    const b = oraculoBuzios(maria, NOW, seq([1, 0])); // 8 abertos
+    expect((b.jogo as any).abertos).toBe(8);
+    expect((b.jogo as any).conchas).toHaveLength(16);
+    expect(b.fatos[1].valor).toMatch(/^EJIÒNILÊ/);
+  });
+  it('Compatibilidade só com a outra pessoa', () => {
+    expect(oraculoCompatibilidade(maria, null, NOW)).toBeNull();
+    const c = oraculoCompatibilidade(maria, joao, NOW)!;
+    expect(c.fatos.find((f) => f.rotulo === 'Vênus')).toBeTruthy();
+    expect(c.base).toContain('OUTRA PESSOA: João Carlos Lima');
+  });
+  it('instrução da IA: só os dados, sem inventar, com estrutura própria de cada oráculo', () => {
+    for (const id of ORACULO_IDS) {
+      const p = promptOraculo(id, { nowMs: NOW, nomeDono: 'Pablo' });
+      expect(p).toMatch(/Nunca invente/);
+      expect(p).toMatch(/Conselho do Cigano:/);
+    }
+    expect(promptOraculo('odu', { nowMs: NOW, nomeDono: null })).toMatch(/Não prescreva ebó/);
+  });
+});

@@ -5,7 +5,7 @@ export interface OduInput {
 }
 
 
-const ODUS = [
+export const ODUS = [
   {
     numero: 1,
     nome: 'EJIOGBE',

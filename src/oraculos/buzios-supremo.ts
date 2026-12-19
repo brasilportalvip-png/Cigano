@@ -6,7 +6,7 @@ export interface BuziosInput {
 
 
 
-const QUEDAS_BUZIOS = [
+export const QUEDAS_BUZIOS = [
   {
     queda: 1,
     nome: 'OKÀRÁN',

@@ -68,11 +68,12 @@ describe('Retrato natal: o Cigano explica, os nomes técnicos ficam guardados', 
     expect(renderToStaticMarkup(<MapaNatalPainel nome="Ana" nascimento="1985-02-24" itens={itens} lendo={false} onPedirRetrato={() => undefined} />)).toContain('data-testid="pedir-retrato"');
   });
 
-  it('a página põe o retrato dentro do painel, e não solto na conversa', () => {
+  it('a página mostra os 7 oráculos da pessoa (no lugar do retrato único) e não solta retrato na conversa', () => {
     const pagina = readFileSync('src/pages/Cigano.tsx', 'utf8');
     expect(pagina).toContain("m.etapa?.tipo === 'apresentacao'");
     expect(pagina).toContain('m !== retratoMsg');
-    expect(pagina).toContain('retrato={retratoMsg?.text}');
+    expect(pagina).toContain('<SeteOraculos dados=');
+    expect(pagina).not.toContain('[RETRATO NATAL] Apresente ${dados.fullName}');
   });
 });
 
