@@ -33,7 +33,10 @@ export function aberturaDaMesa(nome: string): string[] {
 }
 
 /** Dados natais que a IA entendeu da fala (já validados). */
-export interface DadosFalados { fullName: string; birthDate: string; birthTime: string | null }
+export interface DadosFalados { fullName: string; birthDate: string; birthTime: string | null; birthPlace?: string | null }
+
+export const ORACULOS_VOZ = ['tarot', 'astrologia', 'numerologia', 'cabala', 'odu', 'buzios', 'compatibilidade'] as const;
+export type ComandoOraculosVoz = 'copiar' | 'jogar_tudo' | 'ler' | 'ver' | 'mensagem_final' | 'comparar';
 
 export type CiganoAcao =
   | { name: 'pedir_dados_natais' }
@@ -42,7 +45,9 @@ export type CiganoAcao =
   | { name: 'tirar_pergunta'; pergunta: string }
   | { name: 'pedir_dados_outra_pessoa'; pergunta: string }
   | { name: 'nova_consulta' }
-  | { name: 'registrar_dados_natais'; fullName: string; birthDate: string; birthTime?: string | null }
+  | { name: 'registrar_dados_natais'; fullName: string; birthDate: string; birthTime?: string | null; birthPlace?: string | null }
+  | { name: 'oraculos'; comando: ComandoOraculosVoz; oraculo?: (typeof ORACULOS_VOZ)[number] | null; outra?: DadosFalados | null }
+  | { name: 'apagar_consulta'; nome: string | null }
   | { name: 'registrar_outra_pessoa'; fullName: string; birthDate: string; birthTime?: string | null; pergunta: string }
   | { name: 'jogar_buzios'; pergunta: string }
   | { name: 'comparar_casal'; pessoa1: DadosFalados | null; pessoa2: DadosFalados; pergunta: string }
@@ -89,7 +94,8 @@ export function sanitizarAcoes(raw: unknown): CiganoAcao[] {
       const birthDate = dataValida(a.birthDate);
       if (fullName.length >= 2 && birthDate) {
         const birthTime = horaValida(a.birthTime);
-        if (name === 'registrar_dados_natais') out.push({ name, fullName, birthDate, birthTime });
+        const birthPlace = limpo(a.birthPlace, 80) || null;
+        if (name === 'registrar_dados_natais') out.push({ name, fullName, birthDate, birthTime, birthPlace });
         else out.push({ name, fullName, birthDate, birthTime, pergunta: limpo(a.pergunta) || 'Como está essa relação?' });
       }
     } else if (name === 'comparar_casal') {
@@ -102,6 +108,17 @@ export function sanitizarAcoes(raw: unknown): CiganoAcao[] {
       const pessoa2 = pessoa(a.pessoa2);
       if (pessoa2) out.push({ name, pessoa1: pessoa(a.pessoa1), pessoa2, pergunta: limpo(a.pergunta) || 'Como é a compatibilidade desse casal?' });
     } else if (name === 'jogar_buzios') out.push({ name, pergunta: limpo(a.pergunta) || 'O que os búzios mostram agora?' });
+    else if (name === 'oraculos') {
+      // Os 7 oráculos na tela: copiar a consulta, jogar de novo, ler/ver um oráculo, mensagem final, comparar
+      const comando = String(a.comando || '') as ComandoOraculosVoz;
+      if (!['copiar', 'jogar_tudo', 'ler', 'ver', 'mensagem_final', 'comparar'].includes(comando)) continue;
+      const oraculo = (ORACULOS_VOZ as readonly string[]).includes(String(a.oraculo)) ? (a.oraculo as (typeof ORACULOS_VOZ)[number]) : null;
+      if ((comando === 'ler' || comando === 'ver') && !oraculo) continue;
+      const o = a.outra || {};
+      const nome = nomeValido(o.fullName), nasc = dataValida(o.birthDate);
+      const outra = nome.length >= 2 && nasc ? { fullName: nome, birthDate: nasc, birthTime: horaValida(o.birthTime), birthPlace: limpo(o.birthPlace, 80) || null } : null;
+      out.push({ name, comando, oraculo, outra });
+    } else if (name === 'apagar_consulta') out.push({ name, nome: nomeValido(a.nome) || null });
     if (out.length >= 3) break;
   }
   return out;
@@ -321,7 +338,14 @@ ${instrucaoDaEtapa(p.etapa)}
 ${p.consulta ? `CONSULTA EM ANDAMENTO\n${p.consulta}` : 'Ainda não há consulta aberta. Para fazer um jogo, peça os dados natais (ação pedir_dados_natais) ou abra a mesa se já houver dados.'}
 
 AÇÕES QUE VOCÊ PODE PEDIR AO SITE (no bloco de controle) — use sempre que o dono pedir algo que o site faz
-- registrar_dados_natais {fullName, birthDate: "AAAA-MM-DD", birthTime: "HH:MM" ou null}: quando o dono DITAR nome e data de nascimento (ex.: "Maria da Silva, 27 de março de 1985, duas e meia da tarde" → {"fullName":"Maria da Silva","birthDate":"1985-03-27","birthTime":"14:30"}). Converta a data falada você mesmo. O site mostra o mapa natal e o retrato. Se faltar o nome ou a data, pergunte só o que falta.
+O SITE (você conhece tudo e pode usar tudo pelo bloco de controle)
+- Consulta dos 7 oráculos: depois dos dados da pessoa, a tela mostra a ficha (dados, Sol, Lua, ascendente, caminho de vida, anjo e odù) e os 7 oráculos abertos um embaixo do outro: Tarô de Thoth (7 casas), Astrologia (céu real do nascimento; com hora e cidade, ascendente e casas), Numerologia, Cabala (anjo dos 72 e sephirah), Odù de Ifá (odù de nascimento pela data e opelê lançado na hora, 256 caminhos), Búzios (16 conchas jogadas na hora) e Compatibilidade (pede a outra pessoa). No fim vem a Mensagem final do Cigano, que une tudo. O botão "Copiar consulta completa" copia tudo, pronto para mandar à pessoa.
+- Mesa de cartas: abertura (3 montes), cruz (5 montes) e até 5 perguntas por consulta. Búzios avulsos e compatibilidade direta também.
+- Menu: Nova consulta, Nova conversa, Minhas interpretações das cartas (o dono escreve a própria leitura de cada carta), ligar/desligar o áudio, baixar como aplicativo, consultas salvas (abrir ou apagar) e conversas deste aparelho.
+
+- registrar_dados_natais {fullName, birthDate: "AAAA-MM-DD", birthTime: "HH:MM" ou null, birthPlace: "Cidade - UF" ou null}: quando o dono DITAR nome e data de nascimento (ex.: "Maria da Silva, 27 de março de 1985, duas e meia da tarde, em Ribeirão Preto" → {"fullName":"Maria da Silva","birthDate":"1985-03-27","birthTime":"14:30","birthPlace":"Ribeirão Preto - SP"}). Converta a data falada você mesmo e ponha a UF da cidade quando souber. Hora e cidade são opcionais. O site abre os 7 oráculos da pessoa. Se faltar o nome ou a data, pergunte só o que falta.
+- oraculos {comando, oraculo, outra}: para os 7 oráculos que estão na tela. comando = "copiar" (copia a consulta completa), "jogar_tudo" (joga e lê os 7 de novo), "ler" (lê de novo um oráculo: oraculo = tarot|astrologia|numerologia|cabala|odu|buzios), "ver" (mostra um oráculo ou a mensagem final na tela), "mensagem_final" (escreve de novo a mensagem final) ou "comparar" (compatibilidade com outra = {fullName, birthDate, birthTime, birthPlace}).
+- apagar_consulta {nome}: quando o dono pedir para apagar/excluir uma consulta salva. O site abre a lista com a confirmação; quem confirma é o dono (apagar não tem volta). Diga isso a ele.
 - registrar_outra_pessoa {fullName, birthDate, birthTime, pergunta}: os dados da outra pessoa ditados para uma pergunta de amor/sociedade.
 - comparar_casal {pessoa1: {fullName, birthDate, birthTime} ou null, pessoa2: {...}, pergunta}: COMPATIBILIDADE AMOROSA direta, sem abrir a mesa e sem gastar pergunta. Ex.: "compara a Maria, 27 de março de 1985, com o João, 2 de janeiro de 1980". Se o dono só disser a outra pessoa, use pessoa1 = null (o site usa a pessoa da consulta aberta).
 - jogar_buzios {pergunta}: o dono pede para jogar os búzios. O site joga as 16 conchas de verdade e você interpreta em seguida.

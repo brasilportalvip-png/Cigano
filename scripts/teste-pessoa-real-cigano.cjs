@@ -51,6 +51,9 @@ const passo = (ok, texto) => { resultados.push(`${ok ? '✅ OK ' : '❌ ERRO'} $
       await page.waitForFunction((x) => (document.querySelector(`[data-testid="oraculo-${x}"]`)?.textContent || '').includes('Conselho do Cigano'), id, { timeout: 180000 });
     }
     passo(true, 'os 6 oráculos da pessoa saíram com leitura completa');
+    passo(await page.getByTestId('ficha-pessoa').isVisible(), 'ficha da pessoa no topo');
+    await page.waitForFunction(() => (document.querySelector('[data-testid="mensagem-final"]')?.textContent || '').includes('Despertar'), null, { timeout: 180000 });
+    passo(true, 'mensagem final do Cigano une os oráculos');
     passo(await page.getByTestId('jogo-cartas').isVisible() && await page.getByTestId('jogo-buzios').isVisible() && await page.getByTestId('jogo-opele').isVisible(), 'cartas, búzios e opelê aparecem jogados');
     passo(await page.getByTestId('form-compatibilidade').isVisible(), 'compatibilidade pede os dados da outra pessoa');
     passo(/MAGIA DO TAROT/.test(await page.locator('body').innerText()) && !/crenças/i.test(await page.locator('header').innerText()), 'nome certo: Magia do Tarot');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MEJIS, lancarOpele, oduDeNascimento, oduIfa, todosOsOdus, textoDoMeji, mejiPorMarcas } from '../src/oraculos/ifa';
-import { ORACULO_IDS, oraculoAstrologia, oraculoBuzios, oraculoCabala, oraculoCompatibilidade, oraculoNumerologia, oraculoOdu, oraculoTarot, promptOraculo, CASAS_TAROT } from '../src/cigano/seteOraculos';
+import { ORACULO_IDS, promptMensagemFinal, oraculoAstrologia, oraculoBuzios, oraculoCabala, oraculoCompatibilidade, oraculoNumerologia, oraculoOdu, oraculoTarot, promptOraculo, CASAS_TAROT } from '../src/cigano/seteOraculos';
 import { embaralharBaralho } from '../src/cigano/baralho';
 
 const NOW = Date.parse('2026-12-19T20:00:00Z');
@@ -29,12 +29,21 @@ describe('Ifá: 16 Méjì, opelê e 256 caminhos', () => {
     expect(mejiPorMarcas([2, 1, 2, 1]).nome).toBe('Òfún');
     expect(oduIfa(MEJIS[2], MEJIS[2]).nome).toBe('Ìwòrì Méjì');
   });
-  it('odù de nascimento pela data: soma dos dígitos até 1–16, com a conta', () => {
+  it('odù de nascimento pela data: soma dos dígitos até 1–16 = queda do merindilogun (método popular)', () => {
     const r = oduDeNascimento('1985-07-14'); // 1+4+0+7+1+9+8+5 = 35 → 8
-    expect(r.soma).toBe(8);
-    expect(r.meji.nome).toBe('Ọ̀kànràn');
+    expect(r.queda).toBe(8);
+    expect(r.nome).toBe('Èjìonílẹ̀');
+    expect(r.meji?.nome).toBe('Ogbè'); // Èjìonílẹ̀ é o Èjì Ogbè
     expect(r.conta).toBe('1+4+0+7+1+9+8+5 = 35 → 3+5 = 8');
-    expect(oduDeNascimento('2000-01-07').soma).toBe(10); // 0+7+0+1+2+0+0+0 = 10
+    const um = oduDeNascimento('2000-01-07'); // 0+7+0+1+2+0+0+0 = 10 → Òfún
+    expect(um.nome).toBe('Òfún'); expect(um.meji?.nome).toBe('Òfún');
+  });
+  it('quedas sem Méjì de mesmo nome não ganham correspondência forçada', () => {
+    // 2 Èjìòkò, 12 Èjìlá Ṣẹ̀bọ̀rà, 13 Èjìọlọ́gbọ̀n, 15 Ọ̀bẹ̀ògúndá, 16 Àlàáfíà
+    expect(oduDeNascimento('2000-01-01').queda).toBe(4); // 0+1+0+1+2+0+0+0 = 4 → Ìrosùn
+    expect(oduDeNascimento('2000-01-01').meji?.nome).toBe('Ìrosùn');
+    expect(oduDeNascimento('2009-01-01').nome).toBe('Èjìọlọ́gbọ̀n'); // 0+1+0+1+2+0+0+9 = 13
+    expect(oduDeNascimento('2009-01-01').meji).toBeNull();
   });
 });
 
@@ -63,7 +72,7 @@ describe('Os 7 oráculos: dados calculados de verdade, sem inventar', () => {
   });
   it('Odù: nascimento pela data + opelê lançado agora', () => {
     const o = oraculoOdu(maria, NOW, seq([0, 1, 1, 0, 0, 1, 1, 0])); // Òdí | Òdí → Méjì
-    expect(o.fatos[0].valor).toBe('Ọ̀kànràn Méjì');
+    expect(o.fatos[0].valor).toBe('Èjìonílẹ̀ (em Ifá: Ogbè Méjì)');
     expect(o.fatos[1].valor).toBe('Òdí Méjì');
     expect(o.jogo?.tipo).toBe('opele');
     expect(o.base).toMatch(/OPELÊ LANÇADO AGORA/);
@@ -84,8 +93,26 @@ describe('Os 7 oráculos: dados calculados de verdade, sem inventar', () => {
     for (const id of ORACULO_IDS) {
       const p = promptOraculo(id, { nowMs: NOW, nomeDono: 'Pablo' });
       expect(p).toMatch(/Nunca invente/);
-      expect(p).toMatch(/Conselho do Cigano:/);
+      expect(p).toMatch(/Despertar:/);
+      expect(p).toMatch(/Fale DIRETAMENTE com a pessoa/);
+      expect(p).toMatch(/Não preveja morte/);
     }
     expect(promptOraculo('odu', { nowMs: NOW, nomeDono: null })).toMatch(/Não prescreva ebó/);
+  });
+});
+
+describe('Cidade, mensagem final e consulta completa', () => {
+  it('com hora e cidade a astrologia traz ascendente, meio do céu e casas', () => {
+    const a = oraculoAstrologia({ ...maria, birthTime: '15:30', birthPlace: 'São Paulo - SP' }, NOW);
+    expect(a.fatos[0].rotulo).toBe('Ascendente');
+    expect(a.fatos[1].rotulo).toBe('Meio do Céu');
+    expect(a.fatos.find((f) => f.rotulo === 'Sol')!.valor).toMatch(/casa \d+/);
+    expect(a.base).toMatch(/Casas \(Placidus, São Paulo - SP\)/);
+    const semCidade = oraculoAstrologia({ ...maria, birthTime: '15:30' }, NOW);
+    expect(semCidade.base).toMatch(/sem a cidade de nascimento/);
+  });
+  it('a mensagem final une os oráculos com os blocos pedidos', () => {
+    const p = promptMensagemFinal({ nowMs: NOW, nomeDono: null });
+    for (const t of ['Antes de você nascer:', 'Sua história até hoje:', 'Onde errou:', 'Onde vai acertar:', 'Com quem pode contar:', 'Sua espiritualidade:', 'Despertar:']) expect(p).toContain(t);
   });
 });

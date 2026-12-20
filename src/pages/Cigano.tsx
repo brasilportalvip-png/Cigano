@@ -11,7 +11,8 @@ import { aberturaDaMesa, agoraBrasilia, chamadoDoNome, saudacaoDoHorario, type C
 import { MAX_PERGUNTAS, type CartaCigano, type Tiragem } from '../cigano/metodo.js';
 import { detectarIntencao, envolveOutraPessoa, mandouParar, normalizar, pareceEco } from '../cigano/intents.js';
 import { BotaoCopiar, DetalheCarta, MesaTiragem, TextoComRotulos } from '../components/cigano/Mesa.js';
-import { SeteOraculos } from '../components/cigano/SeteOraculos.js';
+import { SeteOraculos, apagarLeiturasGuardadas, type ComandoOraculos } from '../components/cigano/SeteOraculos.js';
+import { CampoCidade } from '../components/cigano/CampoCidade.js';
 import { textoDaConsulta, textoDoBloco, tituloDoBloco } from '../cigano/copiar.js';
 import { PERGUNTAS_PRONTAS } from '../cigano/perguntas.js';
 import { useInstalarApp } from '../cigano/client/instalar.js';
@@ -60,21 +61,26 @@ function Avatar({ fase, level, size, onClick }: { fase: Fase; level: number; siz
   );
 }
 
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
 function FormDados({ titulo, botao, onSubmit, onCancel, carregando, testId }: { titulo: string; botao: string; onSubmit: (d: DadosNatais) => void; onCancel?: () => void; carregando?: boolean; testId: string }) {
   const [fullName, setFullName] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [birthTime, setBirthTime] = useState('');
+  const [birthPlace, setBirthPlace] = useState('');
   const ok = fullName.trim().length >= 2 && /^\d{4}-\d{2}-\d{2}$/.test(birthDate);
   const campo = 'w-full h-11 rounded-xl bg-white/5 border border-white/15 focus:border-[#d4a937] px-3 text-sm text-white outline-none';
   return (
     <form data-testid={testId} className="rounded-2xl border border-[#d4a937]/50 bg-black/60 p-4 space-y-3"
-      onSubmit={(e) => { e.preventDefault(); if (ok) onSubmit({ fullName: fullName.trim(), birthDate, birthTime: birthTime || null }); }}>
+      onSubmit={(e) => { e.preventDefault(); if (ok) onSubmit({ fullName: fullName.trim(), birthDate, birthTime: birthTime || null, birthPlace: birthPlace.trim() || null }); }}>
       <p className="text-xs font-black uppercase tracking-widest text-[#f5d67a]">{titulo}</p>
       <input className={campo} placeholder="Nome completo" value={fullName} onChange={(e) => setFullName(e.target.value)} data-testid={`${testId}-nome`} autoComplete="off" />
       <div className="grid grid-cols-2 gap-2">
         <label className="text-[11px] text-slate-400">Data de nascimento<input type="date" className={`${campo} mt-1`} value={birthDate} onChange={(e) => setBirthDate(e.target.value)} data-testid={`${testId}-data`} /></label>
         <label className="text-[11px] text-slate-400">Hora (se souber)<input type="time" className={`${campo} mt-1`} value={birthTime} onChange={(e) => setBirthTime(e.target.value)} data-testid={`${testId}-hora`} /></label>
       </div>
+      <CampoCidade valor={birthPlace} onChange={setBirthPlace} className={campo} testId={`${testId}-cidade`} />
+      <p className="text-[10px] text-slate-500 -mt-1">Hora e cidade são opcionais. Com as duas, o Cigano calcula o ascendente e as casas.</p>
       <div className="flex gap-2">
         <button type="submit" disabled={!ok || carregando} data-testid={`${testId}-ok`} className="flex-1 h-11 rounded-xl bg-[#d4a937] text-black font-black uppercase tracking-wider text-sm disabled:opacity-40 cursor-pointer">{carregando ? 'Embaralhando…' : botao}</button>
         {onCancel && <button type="button" onClick={onCancel} className="h-11 px-4 rounded-xl border border-white/20 text-slate-300 text-sm cursor-pointer">Cancelar</button>}
@@ -94,9 +100,10 @@ export function Cigano() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [chatId, setChatId] = useState(() => newChatId());
   const [chats, setChats] = useState<SavedChat[]>([]);
-  const [consultas, setConsultas] = useState<Array<{ id: string; nome: string; atualizadaEm: string; perguntasUsadas: number }>>([]);
+  const [consultas, setConsultas] = useState<Array<{ id: string; nome: string; nascimento: string; atualizadaEm: string; perguntasUsadas: number }>>([]);
   const [menu, setMenu] = useState(false);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [confirmConsulta, setConfirmConsulta] = useState<string | null>(null);
   const [fase, setFase] = useState<Fase>('idle');
   const [level, setLevel] = useState(0);
   const [input, setInput] = useState('');
@@ -113,6 +120,8 @@ export function Cigano() {
   const [modoPergunta, setModoPergunta] = useState(true);
   const [carta, setCarta] = useState<CartaCigano | null>(null);
   const [preMapa, setPreMapa] = useState<{ dados: DadosNatais; itens: ItemMapa[] } | null>(null);
+  const [comandoOraculos, setComandoOraculos] = useState<ComandoOraculos | null>(null);
+  const pedirOraculos = (c: Omit<ComandoOraculos, 'n'>) => setComandoOraculos({ ...c, n: Date.now() + Math.random() });
 
   const consultaRef = useRef<ConsultaPublica | null>(null);
   const messagesRef = useRef<Msg[]>([]);
@@ -405,7 +414,23 @@ export function Cigano() {
       // Dados ditados por voz: o site preenche sozinho, sem formulário.
       else if (a.name === 'registrar_dados_natais') {
         setFormNatal(false);
-        await preverMapa({ fullName: a.fullName, birthDate: a.birthDate, birthTime: a.birthTime || null });
+        await preverMapa({ fullName: a.fullName, birthDate: a.birthDate, birthTime: a.birthTime || null, birthPlace: a.birthPlace || null });
+      }
+      else if (a.name === 'oraculos') {
+        if (!consultaRef.current?.dados && !preMapa?.dados) { nota('Primeiro me diga o nome e a data de nascimento da pessoa.'); setFormNatal(true); continue; }
+        if (a.comando === 'comparar') {
+          if (a.outra) pedirOraculos({ tipo: 'comparar', outra: a.outra });
+          else nota('Para comparar, me diga o nome e a data de nascimento da outra pessoa.');
+        } else pedirOraculos({ tipo: a.comando, alvo: a.oraculo || undefined });
+      }
+      else if (a.name === 'apagar_consulta') {
+        // Apagar é definitivo: o Cigano só abre a lista com a confirmação; quem confirma é o dono.
+        const lista = (await cigano.consultas().catch(() => ({ consultas: [] as typeof consultas }))).consultas;
+        setConsultas(lista);
+        const alvo = lista.find((c) => semAcento(c.nome).includes(semAcento(a.nome || ''))) || (a.nome ? null : lista.find((c) => c.id === consultaRef.current?.id));
+        setMenu(true);
+        if (alvo) { setConfirmConsulta(alvo.id); nota(`Para apagar a consulta de ${alvo.nome}, confirme no menu.`); }
+        else nota('Não achei essa consulta. Escolha na lista qual quer apagar.');
       }
       else if (a.name === 'registrar_outra_pessoa') {
         setOutraPara(null);
@@ -421,6 +446,19 @@ export function Cigano() {
       }
     }
   }
+
+  const apagarConsulta = async (c: { id: string; nome: string; nascimento: string }) => {
+    try {
+      await cigano.apagarConsulta(c.id);
+      apagarLeiturasGuardadas(c.nome, c.nascimento);
+      setConfirmConsulta(null);
+      if (consultaRef.current?.id === c.id) novaConsulta();
+      setConsultas((l) => l.filter((x) => x.id !== c.id));
+      nota(`A consulta de ${c.nome} foi apagada.`);
+    } catch (e: any) {
+      nota(e?.message || 'Não consegui apagar agora.');
+    }
+  };
 
   const carregarConsultas = async () => {
     try { setConsultas((await cigano.consultas()).consultas); } catch { /* sem lista */ }
@@ -586,7 +624,7 @@ export function Cigano() {
       <main className="relative flex-1 min-h-0 w-full max-w-4xl mx-auto flex flex-col">
         <div ref={listaRef} className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 space-y-3" data-testid="cigano-conversa">
           {/* Os 7 oráculos da pessoa, abertos um embaixo do outro (substituem o retrato único). */}
-          {(consulta?.dados || preMapa?.dados) && <SeteOraculos dados={(consulta?.dados || preMapa?.dados)!} />}
+          {(consulta?.dados || preMapa?.dados) && <SeteOraculos dados={(consulta?.dados || preMapa?.dados)!} comando={comandoOraculos} onAviso={nota} onNova={novaConsulta} />}
 
           {!visiveis.length && !formNatal && !preMapa && (
             <div className="flex flex-col items-center text-center gap-4 pt-6">
@@ -741,7 +779,20 @@ export function Cigano() {
                 <ul className="pb-2" data-testid="menu-consultas">
                   {!consultas.length && <li className="px-4 py-1 text-xs text-slate-500">Nenhuma consulta ainda.</li>}
                   {consultas.map((c) => (
-                    <li key={c.id}><button className={item} onClick={go(() => void abrirConsultaSalva(c.id))}><Sparkles className="w-3.5 h-3.5 text-[#d4a937]" /><span className="min-w-0"><span className="block truncate">{c.nome}</span><span className="block text-[10px] text-slate-500">{formatChatDate(Date.parse(c.atualizadaEm))} · {c.perguntasUsadas}/5 perguntas</span></span></button></li>
+                    <li key={c.id} className="flex items-center pr-2">
+                      {confirmConsulta === c.id ? (
+                        <div className="flex-1 flex items-center gap-2 px-4 py-2 text-xs" data-testid="menu-apagar-consulta-confirmar">
+                          <span className="text-pink-300 flex-1">Apagar a consulta de {c.nome}? Não dá para desfazer.</span>
+                          <button className="px-2 py-1 rounded bg-pink-600 cursor-pointer" data-testid="menu-apagar-consulta-sim" onClick={() => void apagarConsulta(c)}>Apagar</button>
+                          <button className="px-2 py-1 rounded border border-slate-600 cursor-pointer" onClick={() => setConfirmConsulta(null)}>Não</button>
+                        </div>
+                      ) : (
+                        <>
+                          <button className={`${item} min-w-0`} onClick={go(() => void abrirConsultaSalva(c.id))}><Sparkles className="w-3.5 h-3.5 text-[#d4a937] shrink-0" /><span className="min-w-0"><span className="block truncate">{c.nome}</span><span className="block text-[10px] text-slate-500">{formatChatDate(Date.parse(c.atualizadaEm))} · {c.perguntasUsadas}/5 perguntas</span></span></button>
+                          <button aria-label={`Apagar a consulta de ${c.nome}`} data-testid="menu-apagar-consulta" className="w-8 h-8 flex items-center justify-center text-slate-500 hover:text-pink-400 cursor-pointer" onClick={() => setConfirmConsulta(c.id)}><Trash2 className="w-3.5 h-3.5" /></button>
+                        </>
+                      )}
+                    </li>
                   ))}
                 </ul>
                 <p className="px-4 pt-2 pb-1 text-[10px] font-mono uppercase tracking-wider text-slate-500">Conversas neste aparelho</p>

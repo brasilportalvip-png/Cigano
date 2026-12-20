@@ -67,12 +67,12 @@ describe('Cigano — voz e jeito da Froc, tarefas por voz', () => {
 
   it('dados natais ditados viram ação válida; data inválida é descartada', () => {
     const acoes = sanitizarAcoes([
-      { name: 'registrar_dados_natais', fullName: 'Maria da Silva', birthDate: '1985-03-27', birthTime: '14:30' },
+      { name: 'registrar_dados_natais', fullName: 'Maria da Silva', birthDate: '1985-03-27', birthTime: '14:30', birthPlace: null },
       { name: 'registrar_dados_natais', fullName: 'X Y', birthDate: '27/03/1985' },
       { name: 'registrar_outra_pessoa', fullName: 'João Souza', birthDate: '1980-01-02', pergunta: 'ele me ama?' },
     ]);
     expect(acoes).toEqual([
-      { name: 'registrar_dados_natais', fullName: 'Maria da Silva', birthDate: '1985-03-27', birthTime: '14:30' },
+      { name: 'registrar_dados_natais', fullName: 'Maria da Silva', birthDate: '1985-03-27', birthTime: '14:30', birthPlace: null },
       { name: 'registrar_outra_pessoa', fullName: 'João Souza', birthDate: '1980-01-02', birthTime: null, pergunta: 'ele me ama?' },
     ]);
   });

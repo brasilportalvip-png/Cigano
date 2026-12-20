@@ -16,7 +16,7 @@ export class CiganoApiError extends Error {
 }
 
 export interface ItemMapa { grupo: string; rotulo: string; valor: string; detalhe?: string; sombra?: string }
-export interface DadosNatais { fullName: string; birthDate: string; birthTime?: string | null }
+export interface DadosNatais { fullName: string; birthDate: string; birthTime?: string | null; birthPlace?: string | null }
 
 export interface ConsultaPublica {
   id: string;
@@ -56,6 +56,9 @@ export const cigano = {
   salvarCarta: (c: { id: string; luz: string; sombra: string; conselho: string; minhaLeitura: string }) => chamar<{ ok: boolean; carta: CartaCigano }>('cartas', { body: c }),
   oraculo: (id: string, dados: DadosNatais, outra?: DadosNatais | null) =>
     chamar<{ oraculo: OraculoPublico; leitura: string | null; erro?: string; model?: string }>('oraculo', { body: { id, dados, outra: outra || undefined } }),
+  apagarConsulta: (id: string) => chamar<{ ok: boolean; nome: string; nascimento: string }>('apagarConsulta', { body: { id } }),
+  mensagemFinal: (dados: DadosNatais, leituras: Array<{ titulo: string; leitura: string }>) =>
+    chamar<{ leitura: string | null; erro?: string; model?: string }>('mensagem', { body: { dados, leituras } }),
 };
 
 export interface FatoOraculo { rotulo: string; valor: string; detalhe?: string }

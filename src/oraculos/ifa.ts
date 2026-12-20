@@ -1,8 +1,9 @@
 /**
  * Ifá: os 16 Odù Méjì na ordem de senioridade, os sinais do opelê e os 256 caminhos (Méjì + Ọmọ Odù).
  * - Jogo do opelê: 8 metades lançadas na hora (sorteio criptográfico), 4 na perna direita e 4 na esquerda.
- * - Odù de nascimento pela data: método numerológico popular (soma dos dígitos da data até 1–16).
- *   Não substitui o jogo do babalawo; é a leitura da data.
+ * - Odù de nascimento pela data: método popular brasileiro (soma dos dígitos da data até 1–16); o número
+ *   é a QUEDA do merindilogun (1 Òkànràn … 16 Àlàáfíà). Quando esse odù existe também em Ifá com o mesmo
+ *   nome, o Méjì correspondente é mostrado. Não substitui o jogo do babalawo; é a leitura da data.
  * Os textos de cada Odù vêm das traduções do dono (oráculo odu-supremo).
  */
 import crypto from 'crypto';
@@ -79,8 +80,17 @@ export function lancarOpele(rand: (n: number) => number = (n) => crypto.randomIn
   return { odu, marcas };
 }
 
-/** Odù de nascimento pela data: soma de todos os dígitos de DD/MM/AAAA, reduzida até 1–16. */
-export function oduDeNascimento(birthDate: string): { meji: MejiIfa; soma: number; conta: string } {
+/** Nome de cada queda do merindilogun (1–16), como no Candomblé. */
+export const QUEDAS_MERINDILOGUN = ['Òkànràn', 'Èjìòkò', 'Ètàògúndá', 'Ìrosùn', 'Ọ̀ṣẹ́', 'Ọ̀bàrà', 'Òdí', 'Èjìonílẹ̀', 'Ọ̀sá', 'Òfún', 'Ọ̀wọ́nrín', 'Èjìlá Ṣẹ̀bọ̀rà', 'Èjìọlọ́gbọ̀n', 'Ìká', 'Ọ̀bẹ̀ògúndá', 'Àlàáfíà'];
+
+/**
+ * Méjì de Ifá que tem o mesmo nome da queda (correspondência direta). As quedas 2, 12, 13, 15 e 16
+ * não têm um Méjì de mesmo nome em Ifá, então não se força correspondência.
+ */
+const QUEDA_PARA_MEJI: Record<number, number> = { 1: 8, 3: 9, 4: 5, 5: 15, 6: 7, 7: 4, 8: 1, 9: 10, 10: 16, 11: 6, 14: 11 };
+
+/** Odù de nascimento pela data: soma de todos os dígitos de DD/MM/AAAA, reduzida até 1–16 (queda do merindilogun). */
+export function oduDeNascimento(birthDate: string): { queda: number; nome: string; meji: MejiIfa | null; soma: number; conta: string } {
   const [y, m, d] = birthDate.split('-');
   const digitos = `${d}${m}${y}`.split('').map(Number);
   let soma = digitos.reduce((a, b) => a + b, 0);
@@ -90,7 +100,8 @@ export function oduDeNascimento(birthDate: string): { meji: MejiIfa; soma: numbe
     passos.push(`${String(soma).split('').join('+')} = ${s2}`);
     soma = s2;
   }
-  return { meji: MEJIS[soma - 1], soma, conta: passos.join(' → ') };
+  const mejiOrdem = QUEDA_PARA_MEJI[soma];
+  return { queda: soma, nome: QUEDAS_MERINDILOGUN[soma - 1], meji: mejiOrdem ? MEJIS[mejiOrdem - 1] : null, soma, conta: passos.join(' → ') };
 }
 
 /** Desenho do Odù em texto (perna direita à direita, como se lê na esteira). */

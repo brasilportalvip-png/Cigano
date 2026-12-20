@@ -2,6 +2,7 @@
  * Mapa natal do Cigano: todos os oráculos calculados a partir de
  * nome completo, data e (se souber) hora de nascimento. Só do servidor.
  */
+import { acharCidade } from '../oraculos/lugar.js';
 import { buildConsultaSuprema, gerarComparacaoAmorosaSuprema } from '../oraculos/index.js';
 import { calculateLoveSynastry } from '../oraculos/loveSynastryEngine.js';
 import { calculateAstrology } from '../oraculos/astrologyEngine.js';
@@ -14,6 +15,8 @@ export interface DadosNatais {
   birthDate: string;
   /** HH:MM (opcional) */
   birthTime?: string | null;
+  /** "Cidade - UF" (opcional): com a hora, dá o ascendente e as casas. */
+  birthPlace?: string | null;
 }
 
 export type GrupoMapa = 'Essência' | 'Alma e caminho' | 'Amor e dinheiro' | 'Forças espirituais' | 'Momento atual' | 'Sorte e proteção';
@@ -70,7 +73,8 @@ export function limparDadosNatais(raw: any): DadosNatais | null {
   const [y, m, d] = birthDate.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d || y < 1900 || dt.getTime() > Date.now()) return null;
-  return { fullName, birthDate, birthTime: HORA_RE.test(birthTime) ? birthTime : null };
+  const lugar = acharCidade(String(raw?.birthPlace || '').slice(0, 80));
+  return { fullName, birthDate, birthTime: HORA_RE.test(birthTime) ? birthTime : null, birthPlace: lugar ? `${lugar.nome} - ${lugar.uf}` : null };
 }
 
 const INSTRUCAO_RE = /^\s*(ORIENTAÇÃO|ORIENTACAO|DIRETRIZ|DIRETRIZES|INSTRUÇÕES|INSTRUCOES|COMO USAR|REGRAS PARA|VOZ DE|TOM DE VOZ)\b/i;

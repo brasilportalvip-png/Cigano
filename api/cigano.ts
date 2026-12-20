@@ -11,7 +11,7 @@ import { CARTAS_POR_JOGO, MAX_PERGUNTAS, montarAbertura, montarCruz, tirarCartas
 import { compararDadosNatais, limparDadosNatais, montarMapaNatal } from '../src/cigano/natal.js';
 import { consultaParaTexto, perguntasUsadas, type ConsultaCigano } from '../src/cigano/consulta.js';
 import { prefixoSeguro, promptDoCigano, separarResposta, type EtapaCigano } from '../src/cigano/persona.js';
-import { ORACULO_IDS, oraculoAstrologia, oraculoBuzios, oraculoCabala, oraculoCompatibilidade, oraculoNumerologia, oraculoOdu, oraculoTarot, promptOraculo, type OraculoId, type PreparoOraculo } from '../src/cigano/seteOraculos.js';
+import { ORACULO_IDS, oraculoAstrologia, oraculoBuzios, oraculoCabala, oraculoCompatibilidade, oraculoNumerologia, oraculoOdu, oraculoTarot, promptMensagemFinal, promptOraculo, type OraculoId, type PreparoOraculo } from '../src/cigano/seteOraculos.js';
 
 /**
  * Magia do Tarot — o Reino Encantado das Cartas: tudo do Cigano numa função só.
@@ -207,24 +207,49 @@ async function oraculo(req: AuthenticatedRequest, res: Response) {
                 : oraculoCompatibilidade(dados, outra, agora);
   if (!preparo) return res.status(400).json({ error: 'Faltam dados para este oráculo.' });
   const publico = { id: preparo.id, titulo: preparo.titulo, fatos: preparo.fatos, jogo: preparo.jogo || null };
-  const ai: any = getGeminiClient();
-  if (!ai) return res.json({ oraculo: publico, leitura: null, erro: 'O Cigano está sem conexão com a inteligência agora.' });
   const systemInstruction = promptOraculo(id, { nowMs: agora, nomeDono: String(req.user?.fullName || '').split(' ')[0] || null });
-  const contents = [{ role: 'user', parts: [{ text: `DADOS CALCULADOS DESTE ORÁCULO:\n${preparo.base}\n\nEscreva agora a leitura completa.` }] }];
+  const r = await gerarLeitura(systemInstruction, `DADOS CALCULADOS DESTE ORÁCULO:\n${preparo.base}\n\nEscreva agora a leitura completa.`, `oráculo ${id}`);
+  return res.json({ oraculo: publico, ...r });
+}
+
+/** Gera uma leitura longa com a corrente de modelos (cai para o próximo se um falhar). */
+async function gerarLeitura(systemInstruction: string, texto: string, rotulo: string): Promise<{ leitura: string | null; model?: string; erro?: string }> {
+  const ai: any = getGeminiClient();
+  if (!ai) return { leitura: null, erro: 'O Cigano está sem conexão com a inteligência agora.' };
+  const contents = [{ role: 'user', parts: [{ text: texto }] }];
+  const inicio = Date.now();
   for (const candidate of MODEL_CHAIN) {
+    const resta = 270_000 - (Date.now() - inicio); // a Vercel corta em 300 s
+    if (resta < 30_000) break;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 120_000);
+    const timer = setTimeout(() => controller.abort(), Math.min(140_000, resta));
     try {
-      const r: any = await ai.models.generateContent({ model: candidate, contents, config: { systemInstruction, temperature: 0.85, maxOutputTokens: 6000, abortSignal: controller.signal } });
+      const r: any = await ai.models.generateContent({ model: candidate, contents, config: { systemInstruction, temperature: 0.85, maxOutputTokens: 8000, abortSignal: controller.signal } });
       clearTimeout(timer);
-      const texto = String(r?.text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
-      if (texto.length > 200) return res.json({ oraculo: publico, leitura: texto, model: candidate });
+      const leitura = String(r?.text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+      if (leitura.length > 200) return { leitura, model: candidate };
     } catch (err: any) {
       clearTimeout(timer);
-      console.warn('[Cigano] oráculo', id, candidate, String(err?.message || err).slice(0, 160));
+      console.warn('[Cigano]', rotulo, candidate, String(err?.message || err).slice(0, 160));
     }
   }
-  return res.json({ oraculo: publico, leitura: null, erro: 'A leitura não veio agora. Toque em "Ler de novo".' });
+  return { leitura: null, erro: 'A leitura não veio agora. Toque em "Ler de novo".' };
+}
+
+/** Mensagem final do Cigano: une as leituras dos 7 oráculos numa só história. */
+async function mensagem(req: AuthenticatedRequest, res: Response) {
+  const dados = limparDadosNatais(req.body?.dados);
+  if (!dados) return res.status(400).json({ error: 'Confira nome completo e data de nascimento.' });
+  const leituras = (Array.isArray(req.body?.leituras) ? req.body.leituras : [])
+    .slice(0, 8)
+    .map((l: any) => ({ titulo: String(l?.titulo || '').slice(0, 60), leitura: String(l?.leitura || '').slice(0, 12_000) }))
+    .filter((l: any) => l.titulo && l.leitura.length > 100);
+  if (leituras.length < 3) return res.status(400).json({ error: 'Espere os oráculos terminarem de ler antes da mensagem final.' });
+  const agora = Date.now();
+  const cab = `CONSULENTE: ${dados.fullName} · nascimento ${dados.birthDate.split('-').reverse().join('/')}${dados.birthTime ? ` às ${dados.birthTime}` : ''}${dados.birthPlace ? ` em ${dados.birthPlace}` : ''}`;
+  const texto = `${cab}\n\nO QUE OS ORÁCULOS DISSERAM:\n\n${leituras.map((l: any) => `=== ${l.titulo.toUpperCase()} ===\n${l.leitura}`).join('\n\n')}\n\nEscreva agora a mensagem final do Cigano.`;
+  const r = await gerarLeitura(promptMensagemFinal({ nowMs: agora, nomeDono: String(req.user?.fullName || '').split(' ')[0] || null }), texto, 'mensagem final');
+  return res.json(r);
 }
 
 async function fala(res: Response, text: string) {
@@ -258,7 +283,7 @@ export default async function handler(req: AuthenticatedRequest, res: Response) 
   try {
     if (!(await exigirDono(req, res))) return;
     const uid = req.user!.uid;
-    const limite = await checkRateLimit(`cigano:${uid}:${o}`, o === 'fala' ? 120 : o === 'oraculo' ? 30 : 60, 60_000);
+    const limite = await checkRateLimit(`cigano:${uid}:${o}`, o === 'fala' ? 120 : o === 'oraculo' || o === 'mensagem' ? 30 : 60, 60_000);
     if (!limite.allowed) return res.status(429).json({ error: 'Muitas ações em sequência. Aguarde alguns segundos.' });
 
     if (req.method === 'GET') {
@@ -336,6 +361,14 @@ export default async function handler(req: AuthenticatedRequest, res: Response) 
         return chat(req, res);
       case 'oraculo':
         return oraculo(req, res);
+      case 'mensagem':
+        return mensagem(req, res);
+      case 'apagarConsulta': {
+        const c = await carregarConsulta(uid, String(req.body?.id || ''));
+        if (!c) return res.status(404).json({ error: 'Consulta não encontrada.' });
+        await firestore.collection(CONSULTAS).doc(c.id).delete();
+        return res.json({ ok: true, nome: c.dados.fullName, nascimento: c.dados.birthDate });
+      }
       case 'fala':
         return fala(res, cleanSpeechText(String(req.body?.text || '')));
       case 'escuta': {
