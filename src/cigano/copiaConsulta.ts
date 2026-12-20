@@ -6,7 +6,7 @@ export const SETE = [
   { id: 'astrologia', titulo: 'Astrologia', subtitulo: 'O céu do dia do nascimento: Sol, Lua e planetas', simbolo: '☉' },
   { id: 'numerologia', titulo: 'Numerologia', subtitulo: 'Os números do nome e da data', simbolo: '#' },
   { id: 'cabala', titulo: 'Cabala', subtitulo: 'O anjo guardião e a esfera da Árvore da Vida', simbolo: '✡' },
-  { id: 'odu', titulo: 'Odù de Ifá', subtitulo: 'Odù de nascimento e opelê lançado agora (256 caminhos)', simbolo: '◈' },
+  { id: 'odu', titulo: 'Odù de Ifá', subtitulo: 'Opelê lançado agora (256 caminhos)', simbolo: '◈' },
   { id: 'buzios', titulo: 'Búzios', subtitulo: '16 búzios jogados agora', simbolo: '◉' },
   { id: 'compatibilidade', titulo: 'Compatibilidade', subtitulo: 'Os dois mapas lado a lado', simbolo: '♥' },
 ] as const;

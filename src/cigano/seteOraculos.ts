@@ -12,7 +12,8 @@ import { MERINDILOGUN_ODUS } from '../oraculos/buziosEngine.js';
 import { QUEDAS_BUZIOS } from '../oraculos/buzios-supremo.js';
 import { mapaAstral, signoDe, ELEMENTO_DO_SIGNO, type MapaAstral } from '../oraculos/efemerides.js';
 import { acharCidade } from '../oraculos/lugar.js';
-import { desenhoOdu, lancarOpele, oduDeNascimento, textoDoMeji } from '../oraculos/ifa.js';
+import { desenhoOdu, lancarOpele, textoDoMeji } from '../oraculos/ifa.js';
+import type { ChaveLivro } from './livros.js';
 import { ANO_PESSOAL, type DadosNatais } from './natal.js';
 import type { CartaCigano } from './metodo.js';
 import { agoraBrasilia } from './persona.js';
@@ -22,7 +23,7 @@ export const ORACULOS = [
   { id: 'astrologia', titulo: 'Astrologia', subtitulo: 'O céu do dia do nascimento: Sol, Lua e planetas' },
   { id: 'numerologia', titulo: 'Numerologia', subtitulo: 'Os números do nome e da data' },
   { id: 'cabala', titulo: 'Cabala', subtitulo: 'O anjo guardião e a esfera da Árvore da Vida' },
-  { id: 'odu', titulo: 'Odù de Ifá', subtitulo: 'Odù de nascimento e opelê lançado agora (256 caminhos)' },
+  { id: 'odu', titulo: 'Odù de Ifá', subtitulo: 'Opelê lançado agora (256 caminhos)' },
   { id: 'buzios', titulo: 'Búzios', subtitulo: '16 búzios jogados agora' },
   { id: 'compatibilidade', titulo: 'Compatibilidade', subtitulo: 'Os dois mapas lado a lado' },
 ] as const;
@@ -33,9 +34,10 @@ export interface Fato { rotulo: string; valor: string; detalhe?: string }
 export type JogoVisual =
   | { tipo: 'cartas'; cartas: Array<{ casa: string; id: string; nome: string; imagem?: string }> }
   | { tipo: 'buzios'; conchas: boolean[]; abertos: number; fechados: number; queda: string }
-  | { tipo: 'opele'; nascimento: { nome: string; conta: string; marcas: number[] }; jogo: { nome: string; marcas: number[]; numero: number; desenho: string[] } };
+  | { tipo: 'opele'; jogo: { nome: string; marcas: number[]; numero: number; desenho: string[] } };
 
-export interface PreparoOraculo { id: OraculoId; titulo: string; fatos: Fato[]; jogo?: JogoVisual; base: string }
+/** livro: qual parte do livro (odù de Ifá ou queda dos búzios) o servidor junta à base. Nunca vai para a tela. */
+export interface PreparoOraculo { id: OraculoId; titulo: string; fatos: Fato[]; jogo?: JogoVisual; base: string; livro?: ChaveLivro }
 
 export const CASAS_TAROT = [
   { casa: 'Quem é agora', foco: 'como a pessoa está hoje, a energia que carrega e como chega na consulta' },
@@ -219,32 +221,23 @@ function textoOdu(t: any): string {
 }
 
 export function oraculoOdu(dados: DadosNatais, nowMs: number, rand?: (n: number) => number): PreparoOraculo {
-  const nasc = oduDeNascimento(dados.birthDate);
   const { odu, marcas } = lancarOpele(rand);
-  const qN: any = (QUEDAS_BUZIOS as any[]).find((x) => x.queda === nasc.queda);
-  const tNm = nasc.meji ? textoDoMeji(nasc.meji) : null;
   const tD = textoDoMeji(odu.direita), tE = textoDoMeji(odu.esquerda);
-  const nomeNasc = `${nasc.nome}${nasc.meji ? ` (em Ifá: ${nasc.meji.nome} Méjì)` : ''}`;
   const fatos: Fato[] = [
-    { rotulo: 'Odù de nascimento', valor: nomeNasc, detalhe: `queda ${nasc.queda} pela data: ${nasc.conta}` },
     { rotulo: 'Opelê lançado agora', valor: odu.nome, detalhe: `caminho ${odu.numero} de 256` },
     { rotulo: 'Perna direita (manda)', valor: odu.direita.nome, detalhe: tD?.significado },
     { rotulo: 'Perna esquerda', valor: odu.esquerda.nome, detalhe: tE?.significado },
-    { rotulo: 'Orixás e forças', valor: [...new Set([...(qN?.orixas || []), ...(tD?.orixas || [])])].slice(0, 6).join(', ') || '—' },
+    { rotulo: 'Orixás e forças', valor: [...new Set([...(tD?.orixas || []), ...(odu.meji ? [] : tE?.orixas || [])])].slice(0, 6).join(', ') || '—' },
   ];
   const base = [
     cabecalho(dados, nowMs),
-    'ODÙ',
-    `1) ODÙ DE NASCIMENTO pela data — método popular brasileiro: soma dos dígitos de DD/MM/AAAA até 1–16 (${nasc.conta}) = queda ${nasc.queda} do merindilogun: ${nasc.nome}${nasc.meji ? `; em Ifá o odù de mesmo nome é ${nasc.meji.nome} Méjì` : '; não há Méjì de mesmo nome em Ifá'}. É a leitura da data; o odù de Orí verdadeiro só o babalawo confirma no jogo.`,
-    qN ? [`tradução: ${qN.traducao}`, `significado: ${qN.significado}`, `luz: ${qN.luz}`, `sombra: ${qN.sombra}`, `conselho: ${qN.conselho}`, `orixás: ${(qN.orixas || []).join(', ')}`].map((l) => `  ${l}`).join('\n') : '',
-    tNm ? `  Em Ifá (${nasc.meji!.nome} Méjì):\n${textoOdu(tNm)}` : '',
-    `2) OPELÊ LANÇADO AGORA (8 metades, sorteio real): ${odu.nome} — caminho ${odu.numero} dos 256${odu.meji ? ' (Méjì: as duas pernas iguais, força dobrada)' : ' (Ọmọ Odù: perna direita manda, esquerda completa)'}`,
+    'ODÙ DE IFÁ (o odù só se conhece jogando: não existe odù pela data de nascimento)',
+    `OPELÊ LANÇADO AGORA (8 metades, sorteio real): ${odu.nome} — caminho ${odu.numero} dos 256${odu.meji ? ' (Méjì: as duas pernas iguais, força dobrada)' : ' (Ọmọ Odù: perna direita manda, esquerda completa)'}`,
     `Desenho (esquerda | direita): ${desenhoOdu(odu).join(' / ')}`,
     `Perna direita — ${odu.direita.nome}:`, textoOdu(tD),
     ...(odu.meji ? [] : [`Perna esquerda — ${odu.esquerda.nome}:`, textoOdu(tE)]),
   ].filter(Boolean).join('\n');
-  const marcasNasc = nasc.meji ? [...nasc.meji.marcas, ...nasc.meji.marcas] : [];
-  return { id: 'odu', titulo: 'Odù de Ifá', fatos, base, jogo: { tipo: 'opele', nascimento: { nome: nomeNasc, conta: nasc.conta, marcas: marcasNasc }, jogo: { nome: odu.nome, marcas, numero: odu.numero, desenho: desenhoOdu(odu) } } };
+  return { id: 'odu', titulo: 'Odù de Ifá', fatos, base, livro: { tipo: 'ifa', direita: odu.direita.ordem, esquerda: odu.esquerda.ordem }, jogo: { tipo: 'opele', jogo: { nome: odu.nome, marcas, numero: odu.numero, desenho: desenhoOdu(odu) } } };
 }
 
 // ---------------------------------------------------------------------------------------------- Búzios
@@ -270,7 +263,7 @@ export function oraculoBuzios(dados: DadosNatais, nowMs: number, rand?: (n: numb
     q ? [`tradução: ${q.traducao}`, `significado: ${q.significado}`, `luz: ${q.luz}`, `sombra: ${q.sombra}`, `conselho: ${q.conselho}`, `orixás: ${(q.orixas || []).join(', ')}`, `cores: ${(q.cores || []).join(', ')}`].map((l) => `  ${l}`).join('\n') : '',
     m ? `  energia (merindilogun): ${m.energy}\n  conselho: ${m.advice}\n  cuidado: ${m.shadow}` : '',
   ].filter(Boolean).join('\n');
-  return { id: 'buzios', titulo: 'Búzios', fatos, base, jogo: { tipo: 'buzios', conchas, abertos, fechados: 16 - abertos, queda: nome } };
+  return { id: 'buzios', titulo: 'Búzios', fatos, base, ...(abertos >= 1 ? { livro: { tipo: 'buzios' as const, queda: abertos } } : {}), jogo: { tipo: 'buzios', conchas, abertos, fechados: 16 - abertos, queda: nome } };
 }
 
 // ------------------------------------------------------------------------------------- Compatibilidade
@@ -280,13 +273,11 @@ export function oraculoCompatibilidade(dados: DadosNatais, outra: DadosNatais | 
   const pa = (m: MapaAstral, astro: string) => m.posicoes.find((p) => p.astro === astro)!;
   const ca: any = buildConsultaSuprema({ fullName: dados.fullName, birthDate: dados.birthDate, birthTime: dados.birthTime || null, question: '' } as any);
   const cb: any = buildConsultaSuprema({ fullName: outra.fullName, birthDate: outra.birthDate, birthTime: outra.birthTime || null, question: '' } as any);
-  const oa = oduDeNascimento(dados.birthDate), ob = oduDeNascimento(outra.birthDate);
   let sin: any = null;
   try { sin = calculateLoveSynastry({ name1: dados.fullName, birthDate1: dados.birthDate, birthTime1: dados.birthTime, name2: outra.fullName, birthDate2: outra.birthDate, birthTime2: outra.birthTime } as any); } catch { sin = null; }
   const primeiro = (s: string) => s.split(' ')[0];
   const fatos: Fato[] = ['Sol', 'Lua', 'Vênus', 'Marte'].map((astro) => ({ rotulo: astro, valor: `${pa(a, astro).signo} × ${pa(b, astro).signo}`, detalhe: `${ELEMENTO_DO_SIGNO[pa(a, astro).signo]} com ${ELEMENTO_DO_SIGNO[pa(b, astro).signo]}` }));
   fatos.push({ rotulo: 'Caminho de vida', valor: `${nn(ca.numerologia?.pitagorica?.caminhoVida)} × ${nn(cb.numerologia?.pitagorica?.caminhoVida)}` });
-  fatos.push({ rotulo: 'Odù de nascimento', valor: `${oa.nome} × ${ob.nome}` });
   if (sin?.numerologicalResonance?.resonanceScore != null) fatos.push({ rotulo: 'Ressonância', valor: String(sin.numerologicalResonance.resonanceScore), detalhe: sin.numerologicalResonance.relationshipVibration });
   const cruz: string[] = [];
   for (const x of ['Sol', 'Lua', 'Vênus', 'Marte']) for (const y of ['Sol', 'Lua', 'Vênus', 'Marte']) {
@@ -302,7 +293,6 @@ export function oraculoCompatibilidade(dados: DadosNatais, outra: DadosNatais | 
     `Encontros entre os mapas (sinastria): ${cruz.join('; ') || 'nenhum aspecto forte entre Sol, Lua, Vênus e Marte'}`,
     `Numerologia: ${dados.fullName} caminho ${ca.numerologia?.pitagorica?.caminhoVida}, alma ${ca.numerologia?.pitagorica?.alma}; ${outra.fullName} caminho ${cb.numerologia?.pitagorica?.caminhoVida}, alma ${cb.numerologia?.pitagorica?.alma}`,
     sin ? `Ressonância numerológica ${sin.numerologicalResonance?.resonanceScore} — ${sin.numerologicalResonance?.relationshipVibration}; lição em comum: ${sin.numerologicalResonance?.karmicLessonShared}; cabala: ${sin.cabalisticAlignment?.sefira1} × ${sin.cabalisticAlignment?.sefira2} (${sin.cabalisticAlignment?.pillarDynamic})` : '',
-    `Odù de nascimento (pela data, merindilogun): ${dados.fullName} ${oa.nome} (queda ${oa.queda}); ${outra.fullName} ${ob.nome} (queda ${ob.queda})`,
   ].filter(Boolean).join('\n');
   return { id: 'compatibilidade', titulo: 'Compatibilidade', fatos, base };
 }
@@ -313,13 +303,13 @@ const ESTRUTURA: Record<OraculoId, string> = {
   astrologia: 'Blocos com estes títulos: "O céu do seu nascimento:" (o que o céu daquele dia escreveu para a vida da pessoa)' + ', "Essência:" (Sol), "Emoções:" (Lua; sem hora, explique os signos possíveis), "Ascendente:" (só se foi calculado: como a pessoa chega e o que os outros veem), "Mente e palavra:" (Mercúrio), "Amor:" (Vênus e a casa 7 se houver), "Desejo e coragem:" (Marte), "Sorte e provas:" (Júpiter e Saturno: onde a vida ajuda e onde cobra; o retorno de Saturno por volta dos 29 anos e dos 58 anos, se a idade passou por ele), "Sua história:" (as fases da vida até hoje pelos ciclos dos planetas: infância, juventude, idade atual), "Momento atual:" (o céu de hoje sobre o mapa) e "Despertar:".',
   numerologia: 'Blocos com estes títulos: "Seu número de destino:" (o caminho de vida e o que a alma veio aprender), "Talento:" (expressão), "Desejo da alma:", "Como os outros veem:" (personalidade), "Sua história:" (os pináculos e desafios fase por fase, do nascimento até a idade atual, explicando o que cada fase trouxe e por que), "Karma:" (lições e dívidas: o que se repete na vida e por quê), "Onde errou e onde vai acertar:", "Este ano:" (ano, mês e dia pessoal) e "Despertar:".',
   cabala: 'Blocos com estes títulos: "Seu anjo guardião:" (quem é, o dom e a proteção que esse anjo dá pela tradição dos 72 anjos), "Coro e arcanjo:", "Sua esfera na Árvore da Vida:" (a sephirah: luz e sombra na vida da pessoa), "O que estava escrito:" (a missão da alma antes de nascer), "Por que as coisas acontecem:" (o aprendizado por trás das dores), "Como chamar o anjo:" (dia, vela, cor, oração simples; cite o salmo tradicional do anjo SÓ se tiver certeza) e "Despertar:".',
-  odu: 'Blocos com estes títulos: "Seu odù de nascimento:" (o que esse odù diz do destino, deixando claro que é a leitura pela data), "O que estava escrito:" (na tradição de Ifá, Orí escolhe o destino antes de nascer: explique o que isso significa para esta pessoa), "O opelê de agora:" (o odù que caiu agora e o recado para o momento), "As duas pernas:" (como as duas forças se juntam; se for Méjì, a força dobrada), "Orixás e forças:", "Caminhos abertos:", "Caminhos fechados:" (os perigos e o que evitar) e "Despertar:". Não prescreva ebó, sacrifício, oferenda ou ritual específico: diga que isso o babalawo confirma no jogo presencial. Não invente ẹsẹ (versos), itàn (histórias) nem nomes de odù.',
-  buzios: 'Blocos com estes títulos: "A queda:" (quantos abertos e o que a queda significa), "Quem fala:" (os orixás da queda), "O recado:" (o que a queda diz da vida agora), "Luz:", "Sombra:", "Com quem pode contar:" (o tipo de pessoa e de força espiritual que ajuda, pelo que a queda mostra), "Cores e proteção:" e "Despertar:". Não prescreva ebó nem trabalho específico.',
+  odu: 'Blocos com estes títulos: "O opelê de agora:" (o odù que caiu agora, o nome dele na tradição e o recado para o momento; deixe claro que o odù se conhece jogando, não pela data), "O que estava escrito:" (na tradição de Ifá, Orí escolhe o destino antes de nascer: o que este odù revela disso para esta pessoa), "As duas pernas:" (como as duas forças se juntam; se for Méjì, a força dobrada), "O que o odù conta:" (os ensinamentos e as histórias do livro deste odù, contados com as suas palavras e ligados à vida da pessoa), "Orixás e forças:", "Caminhos abertos:", "Caminhos fechados:" (os perigos e o que evitar), "O ebó do livro:" (só se o trecho do livro trouxer ebó: diga o que o livro indica e que deve ser feito por babalawo de confiança; se não trouxer, não escreva este bloco) e "Despertar:". Não invente ẹsẹ (versos), itàn (histórias), ebó nem nomes de odù: use só o que veio nos dados e no trecho do livro.',
+  buzios: 'Blocos com estes títulos: "A queda:" (quantos abertos e o que a queda significa), "Quem fala:" (os orixás da queda), "O recado:" (o que a queda diz da vida agora, pelo livro), "Luz:", "Sombra:", "Com quem pode contar:" (o tipo de pessoa e de força espiritual que ajuda, pelo que a queda mostra), "Cores e proteção:", "O ebó do livro:" (só se o trecho do livro trouxer ebó, banho ou oferenda: diga o que o livro indica e que deve ser feito pelo pai ou mãe de santo de confiança; se não trouxer, não escreva este bloco) e "Despertar:". Não invente ebó, banho nem trabalho: use só o que veio no trecho do livro.',
   compatibilidade: 'Blocos com estes títulos: "Atração:" (Vênus e Marte), "Emoções:" (as Luas), "Essência:" (os Sóis), "Encontros entre os mapas:" (os aspectos entre eles), "Números do casal:", "Odùs do casal:", "Pontos fortes:", "Pontos de atrito:", "O que estava escrito:" (o aprendizado que um veio trazer ao outro) e "Despertar:" (realista: diga se combina, o que precisa para dar certo e o que pode destruir).',
 };
 
 const REGRAS = `REGRAS DE OURO
-- Use SOMENTE os dados calculados que vêm abaixo. Nunca invente signo, grau, casa, número, carta, anjo, odù, queda ou orixá. Se faltar um dado (hora, cidade), diga com naturalidade o que ele mostraria.
+- Use SOMENTE os dados calculados que vêm abaixo (e o trecho do livro, quando vier). Nunca invente signo, grau, casa, número, carta, anjo, odù, queda, orixá ou ebó. Se faltar um dado (hora, cidade), diga com naturalidade o que ele mostraria.
 - Fale DIRETAMENTE com a pessoa, de "você", chamando pelo primeiro nome de vez em quando. Esta leitura será enviada a ela.
 - Português do Brasil muito fácil: frases curtas, palavras do dia a dia. Quando usar um termo da tradição (odù, sephirah, Méjì, ascendente), explique em poucas palavras na mesma frase. Quem nunca estudou entende; quem estuda reconhece a tradição.
 - PROFUNDO e PESSOAL: fale da vida real (infância, família, amor, dinheiro, trabalho, amizades, fé), do que ela provavelmente viveu, sente e esconde. Nada de frase genérica que serviria para qualquer um.

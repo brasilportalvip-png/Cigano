@@ -5,6 +5,7 @@ import { requireAuth, type AuthenticatedRequest } from '../serverlib/middleware/
 import { firestore } from '../serverlib/_firebaseAdmin.js';
 import { checkRateLimit } from '../serverlib/services/rateLimiter.js';
 import { getGeminiClient, MODEL_CHAIN } from '../serverlib/services/geminiService.js';
+import { trechoDoLivro } from '../serverlib/services/livrosCigano.js';
 import { cleanSpeechText, createLiveTranscriptionToken, FROC_SPEECH_SAMPLE_RATE, synthesizeFrocSpeechStream } from '../serverlib/services/ciganoSpeech.js';
 import { BARALHO_CIGANO, comInterpretacoesDoDono, embaralharBaralho } from '../src/cigano/baralho.js';
 import { CARTAS_POR_JOGO, MAX_PERGUNTAS, montarAbertura, montarCruz, tirarCartas, type CartaCigano, type Tiragem } from '../src/cigano/metodo.js';
@@ -138,7 +139,8 @@ async function chat(req: AuthenticatedRequest, res: Response) {
   // Jogo de búzios de verdade: as 16 conchas são jogadas aqui, no servidor, antes da IA interpretar.
   if (etapa.tipo === 'buzios') {
     const jogo = throwBuzios();
-    const buzios = `BÚZIOS JOGADOS AGORA: ${jogo.openCount} abertos e ${jogo.closedCount} fechados — queda ${jogo.oduName}. Energia: ${jogo.oduEnergy} Conselho da queda: ${jogo.oduAdvice} Cuidado: ${jogo.oduShadow}`;
+    const livro = jogo.openCount >= 1 ? await trechoDoLivro({ tipo: 'buzios', queda: jogo.openCount }) : '';
+    const buzios = `BÚZIOS JOGADOS AGORA: ${jogo.openCount} abertos e ${jogo.closedCount} fechados — queda ${jogo.oduName}. Energia: ${jogo.oduEnergy} Conselho da queda: ${jogo.oduAdvice} Cuidado: ${jogo.oduShadow}${livro ? `\n\n${livro}` : ''}`;
     textoConsulta = textoConsulta ? `${textoConsulta}\n\n${buzios}` : buzios;
   }
   const ai: any = getGeminiClient();
@@ -208,7 +210,8 @@ async function oraculo(req: AuthenticatedRequest, res: Response) {
   if (!preparo) return res.status(400).json({ error: 'Faltam dados para este oráculo.' });
   const publico = { id: preparo.id, titulo: preparo.titulo, fatos: preparo.fatos, jogo: preparo.jogo || null };
   const systemInstruction = promptOraculo(id, { nowMs: agora, nomeDono: String(req.user?.fullName || '').split(' ')[0] || null });
-  const r = await gerarLeitura(systemInstruction, `DADOS CALCULADOS DESTE ORÁCULO:\n${preparo.base}\n\nEscreva agora a leitura completa.`, `oráculo ${id}`);
+  const livro = await trechoDoLivro(preparo.livro);
+  const r = await gerarLeitura(systemInstruction, `DADOS CALCULADOS DESTE ORÁCULO:\n${preparo.base}${livro ? `\n\n${livro}` : ''}\n\nEscreva agora a leitura completa.`, `oráculo ${id}`);
   return res.json({ oraculo: publico, ...r });
 }
 

@@ -84,12 +84,6 @@ export function JogoVisual({ jogo }: { jogo: JogoOraculo }) {
         <p className="mt-2 text-sm font-bold text-[#f5d67a]">{jogo.jogo.nome}</p>
         <p className="text-[10px] text-slate-500">caminho {jogo.jogo.numero} de 256</p>
       </div>
-      <div className="text-center">
-        <p className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">Odù de nascimento</p>
-        <Marcas marcas={jogo.nascimento.marcas} />
-        <p className="mt-2 text-sm font-bold text-[#f5d67a]">{jogo.nascimento.nome}</p>
-        <p className="text-[10px] text-slate-500 max-w-[180px]">pela data: {jogo.nascimento.conta}</p>
-      </div>
     </div>
   );
 }
@@ -105,7 +99,6 @@ function Ficha({ dados, estados }: { dados: DadosNatais; estados: Record<string,
     ['Ascendente', fato('astrologia', 'Ascendente')],
     ['Caminho de vida', fato('numerologia', 'Caminho de vida')],
     ['Anjo guardião', fato('cabala', 'Anjo guardião')],
-    ['Odù de nascimento', fato('odu', 'Odù de nascimento')],
   ];
   return (
     <div data-testid="ficha-pessoa" className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">

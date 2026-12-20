@@ -65,7 +65,7 @@ export interface FatoOraculo { rotulo: string; valor: string; detalhe?: string }
 export type JogoOraculo =
   | { tipo: 'cartas'; cartas: Array<{ casa: string; id: string; nome: string; imagem?: string }> }
   | { tipo: 'buzios'; conchas: boolean[]; abertos: number; fechados: number; queda: string }
-  | { tipo: 'opele'; nascimento: { nome: string; conta: string; marcas: number[] }; jogo: { nome: string; marcas: number[]; numero: number; desenho: string[] } };
+  | { tipo: 'opele'; jogo: { nome: string; marcas: number[]; numero: number; desenho: string[] } };
 export interface OraculoPublico { id: string; titulo: string; fatos: FatoOraculo[]; jogo: JogoOraculo | null }
 
 /** Lê um fluxo SSE "event:/data:" (puro, testável). */

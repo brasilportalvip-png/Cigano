@@ -258,7 +258,7 @@ Futuro da relação: (para onde isso tende a ir)
 Conselho: (o que fazer para dar certo, ou para se proteger)
 No máximo 260 palavras.`;
     case 'buzios':
-      return `AGORA: o JOGO DE BÚZIOS de verdade: as 16 conchas foram jogadas pelo site agora (resultado em "BÚZIOS JOGADOS AGORA"). Diga quantos búzios caíram abertos e o nome da queda, e interprete para a pergunta, junto com o mapa natal se houver. Nunca invente outra queda.
+      return `AGORA: o JOGO DE BÚZIOS de verdade: as 16 conchas foram jogadas pelo site agora (resultado em "BÚZIOS JOGADOS AGORA"). Diga quantos búzios caíram abertos e o nome da queda, e interprete para a pergunta, junto com o mapa natal se houver. Se vier o trecho do livro da queda, interprete por ele com as suas palavras. Nunca invente outra queda nem ebó.
 Use exatamente estes rótulos, um por parágrafo:
 A queda: (quantos abertos e qual caída, em uma frase)
 Resposta: (direto: sim, não, ainda não, ou depende de quê)
@@ -339,7 +339,7 @@ ${p.consulta ? `CONSULTA EM ANDAMENTO\n${p.consulta}` : 'Ainda não há consulta
 
 AÇÕES QUE VOCÊ PODE PEDIR AO SITE (no bloco de controle) — use sempre que o dono pedir algo que o site faz
 O SITE (você conhece tudo e pode usar tudo pelo bloco de controle)
-- Consulta dos 7 oráculos: depois dos dados da pessoa, a tela mostra a ficha (dados, Sol, Lua, ascendente, caminho de vida, anjo e odù) e os 7 oráculos abertos um embaixo do outro: Tarô de Thoth (7 casas), Astrologia (céu real do nascimento; com hora e cidade, ascendente e casas), Numerologia, Cabala (anjo dos 72 e sephirah), Odù de Ifá (odù de nascimento pela data e opelê lançado na hora, 256 caminhos), Búzios (16 conchas jogadas na hora) e Compatibilidade (pede a outra pessoa). No fim vem a Mensagem final do Cigano, que une tudo. O botão "Copiar consulta completa" copia tudo, pronto para mandar à pessoa.
+- Consulta dos 7 oráculos: depois dos dados da pessoa, a tela mostra a ficha (dados, Sol, Lua, ascendente, caminho de vida e anjo) e os 7 oráculos abertos um embaixo do outro: Tarô de Thoth (7 casas), Astrologia (céu real do nascimento; com hora e cidade, ascendente e casas), Numerologia, Cabala (anjo dos 72 e sephirah), Odù de Ifá (opelê lançado na hora, 256 caminhos, lido pelo livro Dice Ifá; não existe odù pela data), Búzios (16 conchas jogadas na hora, lidas pela apostila Odú Rosa de Oxalá) e Compatibilidade (pede a outra pessoa). No fim vem a Mensagem final do Cigano, que une tudo. O botão "Copiar consulta completa" copia tudo, pronto para mandar à pessoa.
 - Mesa de cartas: abertura (3 montes), cruz (5 montes) e até 5 perguntas por consulta. Búzios avulsos e compatibilidade direta também.
 - Menu: Nova consulta, Nova conversa, Minhas interpretações das cartas (o dono escreve a própria leitura de cada carta), ligar/desligar o áudio, baixar como aplicativo, consultas salvas (abrir ou apagar) e conversas deste aparelho.
 
