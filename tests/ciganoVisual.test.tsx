@@ -11,7 +11,7 @@ const sete = BARALHO_CIGANO.slice(0, 7);
 const itens = [
   { grupo: 'Essência', rotulo: 'Signo solar', valor: 'Peixes', detalhe: 'Água.' },
   { grupo: 'Alma e caminho', rotulo: 'Caminho de vida', valor: '4', detalhe: 'Construção.' },
-  { grupo: 'Forças espirituais', rotulo: 'Queda dos búzios', valor: 'OKÀRÁN', detalhe: 'Fala.' },
+  { grupo: 'Forças espirituais', rotulo: 'Anjo guardião', valor: 'OKÀRÁN', detalhe: 'Fala.' },
 ];
 
 describe('Cartas: a arte do Tarô de Thoth, sem números por cima, com brilho', () => {

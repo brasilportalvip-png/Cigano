@@ -13,7 +13,7 @@ export const ODUS = [
     traducao:
       'Ejiogbe representa a cabeça, a luz, o princípio da vida organizada e a abertura do destino. Na obra, sua revelação mais importante é a cabeça como divindade, mostrando que Orí conduz a existência.',
     significado:
-      'Odù de nascimento, cabeça, direção, clareza, prosperidade, liderança, vitória sobre dificuldades, proteção do destino e início correto dos caminhos.',
+      'Primeiro odù, o começo de todas as coisas, cabeça, direção, clareza, prosperidade, liderança, vitória sobre dificuldades, proteção do destino e início correto dos caminhos.',
     luz:
       'abertura de caminhos, progresso, prosperidade, vitória, fertilidade, proteção da cabeça, liderança, tranquilidade mental e força para vencer inimigos.',
     sombra:

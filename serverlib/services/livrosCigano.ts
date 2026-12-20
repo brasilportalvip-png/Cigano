@@ -53,5 +53,5 @@ export async function trechoDoLivro(chave: ChaveLivro | undefined): Promise<stri
   if (!chave) return '';
   const livros = await carregarLivros();
   if (!livros) return '';
-  return chave.tipo === 'ifa' ? trechoDoLivroIfa(livros, chave.direita, chave.esquerda) : trechoDoLivroBuzios(livros, chave.queda);
+  return chave.tipo === 'ifa' ? trechoDoLivroIfa(livros, chave.direita, chave.esquerda, chave.orixas) : trechoDoLivroBuzios(livros, chave.queda, chave.orixas);
 }
