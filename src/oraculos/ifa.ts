@@ -1,8 +1,7 @@
 /**
  * Ifá: os 16 Odù Méjì na ordem de senioridade, os sinais do opelê e os 256 caminhos (Méjì + Ọmọ Odù).
  * - Jogo do opelê: 8 metades lançadas na hora (sorteio criptográfico), 4 na perna direita e 4 na esquerda.
- * - Odù de nascimento pela data: método numerológico popular (soma dos dígitos da data até 1–16).
- *   Não substitui o jogo do babalawo; é a leitura da data.
+ * - Não existe odù pela data de nascimento: o odù só se conhece jogando.
  * Os textos de cada Odù vêm das traduções do dono (oráculo odu-supremo).
  */
 import crypto from 'crypto';
@@ -77,20 +76,6 @@ export function lancarOpele(rand: (n: number) => number = (n) => crypto.randomIn
   const marcas = Array.from({ length: 8 }, () => (rand(2) === 0 ? 1 : 2));
   const odu = oduIfa(mejiPorMarcas(marcas.slice(0, 4)), mejiPorMarcas(marcas.slice(4)));
   return { odu, marcas };
-}
-
-/** Odù de nascimento pela data: soma de todos os dígitos de DD/MM/AAAA, reduzida até 1–16. */
-export function oduDeNascimento(birthDate: string): { meji: MejiIfa; soma: number; conta: string } {
-  const [y, m, d] = birthDate.split('-');
-  const digitos = `${d}${m}${y}`.split('').map(Number);
-  let soma = digitos.reduce((a, b) => a + b, 0);
-  const passos = [`${digitos.join('+')} = ${soma}`];
-  while (soma > 16) {
-    const s2 = String(soma).split('').map(Number).reduce((a, b) => a + b, 0);
-    passos.push(`${String(soma).split('').join('+')} = ${s2}`);
-    soma = s2;
-  }
-  return { meji: MEJIS[soma - 1], soma, conta: passos.join(' → ') };
 }
 
 /** Desenho do Odù em texto (perna direita à direita, como se lê na esteira). */

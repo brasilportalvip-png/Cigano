@@ -18,6 +18,8 @@ export const MODALIDADE_DO_SIGNO: Record<Signo, 'Cardinal' | 'Fixo' | 'Mutável'
 export type Astro = 'Sol' | 'Lua' | 'Mercúrio' | 'Vênus' | 'Marte' | 'Júpiter' | 'Saturno' | 'Urano' | 'Netuno';
 export const ASTROS: Astro[] = ['Sol', 'Lua', 'Mercúrio', 'Vênus', 'Marte', 'Júpiter', 'Saturno', 'Urano', 'Netuno'];
 
+import { localParaUtc, type Lugar } from './lugar.js';
+
 const RAD = Math.PI / 180;
 const rev = (x: number) => ((x % 360) + 360) % 360;
 const sind = (x: number) => Math.sin(x * RAD);
@@ -158,18 +160,82 @@ export function faseDaLua(utcMs: number): { elongacao: number; nome: string; sen
 }
 
 /**
- * Instante do nascimento em UTC. Sem cidade, usa o horário de Brasília (UTC−3).
+ * Instante do nascimento em UTC, pela hora do relógio no lugar do nascimento, com o horário de
+ * verão daquele dia. Sem cidade, usa o fuso de Brasília (com o horário de verão da época).
  * Sem hora, usa meio-dia (e o mapa avisa o que pode mudar com a hora).
  */
-export function instanteNascimento(birthDate: string, birthTime?: string | null): { utcMs: number; horaConhecida: boolean } {
-  const [y, m, d] = birthDate.split('-').map(Number);
+export function instanteNascimento(birthDate: string, birthTime?: string | null, lugar?: Lugar | null): { utcMs: number; horaConhecida: boolean } {
   const t = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(birthTime || ''));
-  const h = t ? Number(t[1]) : 12, mi = t ? Number(t[2]) : 0;
-  return { utcMs: Date.UTC(y, m - 1, d, h + 3, mi), horaConhecida: !!t };
+  return { utcMs: localParaUtc(birthDate, t ? `${t[1]}:${t[2]}` : '12:00', lugar?.fuso || 'America/Sao_Paulo'), horaConhecida: !!t };
+}
+
+// ------------------------------------------------------------------------ Ascendente, Meio do Céu e casas
+/** Obliquidade da eclíptica (graus). */
+export function obliquidade(utcMs: number): number {
+  return 23.4393 - 3.563e-7 * diaSchlyter(utcMs);
+}
+
+/** Tempo sideral local em graus (ARMC). */
+export function armc(utcMs: number, lonLeste: number): number {
+  const jd = utcMs / 86_400_000 + 2440587.5;
+  const T = (jd - 2451545) / 36525;
+  const gmst = 280.46061837 + 360.98564736629 * (jd - 2451545) + 0.000387933 * T * T - (T * T * T) / 38710000;
+  return rev(gmst + lonLeste);
+}
+
+/** Longitude eclíptica do ponto do equador com ascensão reta "ra" (graus). */
+function lonDaAR(ra: number, eps: number): number {
+  return rev(atan2d(sind(ra), cosd(ra) * cosd(eps)));
+}
+
+export interface Casas {
+  ascendente: number;
+  meioDoCeu: number;
+  /** Cúspides 1–12 (Placidus), índice 0 = casa 1. */
+  cuspides: number[];
+}
+
+/** Ascendente, Meio do Céu e as 12 casas de Placidus para o instante e o lugar. */
+export function casasPlacidus(utcMs: number, lat: number, lonLeste: number): Casas {
+  const eps = obliquidade(utcMs);
+  const ramc = armc(utcMs, lonLeste);
+  const mc = lonDaAR(ramc, eps);
+  const asc = rev(atan2d(cosd(ramc), -(sind(ramc) * cosd(eps) + Math.tan(lat * RAD) * sind(eps))));
+  const cuspide = (fracao: number, acima: boolean): number => {
+    // Placidus: divide o semi-arco (diurno acima do horizonte, noturno abaixo) em terços
+    let lon = rev(acima ? mc + 90 * fracao : mc + 180 - 90 * fracao);
+    for (let k = 0; k < 50; k++) {
+      const dec = Math.asin(sind(eps) * sind(lon)) / RAD;
+      const x = Math.tan(lat * RAD) * Math.tan(dec * RAD);
+      const ad = Math.asin(Math.max(-1, Math.min(1, x))) / RAD;
+      const ra = acima ? ramc + fracao * (90 + ad) : ramc + 180 - fracao * (90 - ad);
+      const novo = lonDaAR(ra, eps);
+      if (Math.abs(delta(novo, lon)) < 1e-6) { lon = novo; break; }
+      lon = novo;
+    }
+    return lon;
+  };
+  const c11 = cuspide(1 / 3, true), c12 = cuspide(2 / 3, true);
+  const c3 = cuspide(1 / 3, false), c2 = cuspide(2 / 3, false);
+  const cuspides = [asc, c2, c3, rev(mc + 180), rev(c11 + 180), rev(c12 + 180), rev(asc + 180), rev(c2 + 180), rev(c3 + 180), mc, c11, c12];
+  return { ascendente: asc, meioDoCeu: mc, cuspides };
+}
+
+/** Em que casa (1–12) cai uma longitude. */
+export function casaDe(lon: number, cuspides: number[]): number {
+  for (let i = 0; i < 12; i++) {
+    const ini = cuspides[i], fim = cuspides[(i + 1) % 12];
+    const tam = rev(fim - ini), pos = rev(lon - ini);
+    if (pos < tam) return i + 1;
+  }
+  return 1;
 }
 
 export interface MapaAstral {
   posicoes: PosicaoAstro[];
+  /** Com hora e cidade: ascendente, meio do céu, casas e a casa de cada astro. */
+  casas: (Casas & { casaDoAstro: Partial<Record<Astro, number>> }) | null;
+  lugar: Lugar | null;
   fase: ReturnType<typeof faseDaLua>;
   horaConhecida: boolean;
   /** Sem hora: a Lua pode estar em outro signo dependendo da hora do nascimento. */
@@ -189,11 +255,16 @@ const ASPECTOS = [
   { tipo: 'sextil', angulo: 60, orbe: 5 },
 ];
 
-export function mapaAstral(birthDate: string, birthTime?: string | null): MapaAstral {
-  const { utcMs, horaConhecida } = instanteNascimento(birthDate, birthTime);
+export function mapaAstral(birthDate: string, birthTime?: string | null, lugar?: Lugar | null): MapaAstral {
+  const { utcMs, horaConhecida } = instanteNascimento(birthDate, birthTime, lugar);
   const posicoes = ASTROS.map((a) => posicao(a, utcMs));
-  const [y, m, d] = birthDate.split('-').map(Number);
-  const inicioDia = Date.UTC(y, m - 1, d, 3, 0), fimDia = Date.UTC(y, m - 1, d, 26, 59);
+  const fuso = lugar?.fuso || 'America/Sao_Paulo';
+  const inicioDia = localParaUtc(birthDate, '00:00', fuso), fimDia = localParaUtc(birthDate, '23:59', fuso);
+  let casas: MapaAstral['casas'] = null;
+  if (horaConhecida && lugar) {
+    const c = casasPlacidus(utcMs, lugar.lat, lugar.lon);
+    casas = { ...c, casaDoAstro: Object.fromEntries(posicoes.map((p) => [p.astro, casaDe(p.longitude, c.cuspides)])) };
+  }
   const luaPossivel = horaConhecida ? [posicoes[1].signo]
     : [...new Set([signoDe(longitude('Lua', inicioDia)).signo, posicoes[1].signo, signoDe(longitude('Lua', fimDia)).signo])];
   const peso: Partial<Record<Astro, number>> = { Sol: 3, Lua: 3, Mercúrio: 2, Vênus: 2, Marte: 2, Júpiter: 1, Saturno: 1, Urano: 0.5, Netuno: 0.5 };
@@ -216,5 +287,5 @@ export function mapaAstral(birthDate: string, birthTime?: string | null): MapaAs
     }
   }
   aspectos.sort((x, y) => x.orbe - y.orbe);
-  return { posicoes, fase: faseDaLua(utcMs), horaConhecida, luaPossivel, elementos, modalidades, elementoDominante: ordem[0], elementoFraco: ordem[3], aspectos: aspectos.slice(0, 12) };
+  return { posicoes, casas, lugar: lugar || null, fase: faseDaLua(utcMs), horaConhecida, luaPossivel, elementos, modalidades, elementoDominante: ordem[0], elementoFraco: ordem[3], aspectos: aspectos.slice(0, 12) };
 }

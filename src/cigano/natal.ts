@@ -2,6 +2,7 @@
  * Mapa natal do Cigano: todos os oráculos calculados a partir de
  * nome completo, data e (se souber) hora de nascimento. Só do servidor.
  */
+import { acharCidade } from '../oraculos/lugar.js';
 import { buildConsultaSuprema, gerarComparacaoAmorosaSuprema } from '../oraculos/index.js';
 import { calculateLoveSynastry } from '../oraculos/loveSynastryEngine.js';
 import { calculateAstrology } from '../oraculos/astrologyEngine.js';
@@ -14,6 +15,8 @@ export interface DadosNatais {
   birthDate: string;
   /** HH:MM (opcional) */
   birthTime?: string | null;
+  /** "Cidade - UF" (opcional): com a hora, dá o ascendente e as casas. */
+  birthPlace?: string | null;
 }
 
 export type GrupoMapa = 'Essência' | 'Alma e caminho' | 'Amor e dinheiro' | 'Forças espirituais' | 'Momento atual' | 'Sorte e proteção';
@@ -70,7 +73,8 @@ export function limparDadosNatais(raw: any): DadosNatais | null {
   const [y, m, d] = birthDate.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d || y < 1900 || dt.getTime() > Date.now()) return null;
-  return { fullName, birthDate, birthTime: HORA_RE.test(birthTime) ? birthTime : null };
+  const lugar = acharCidade(String(raw?.birthPlace || '').slice(0, 80));
+  return { fullName, birthDate, birthTime: HORA_RE.test(birthTime) ? birthTime : null, birthPlace: lugar ? `${lugar.nome} - ${lugar.uf}` : null };
 }
 
 const INSTRUCAO_RE = /^\s*(ORIENTAÇÃO|ORIENTACAO|DIRETRIZ|DIRETRIZES|INSTRUÇÕES|INSTRUCOES|COMO USAR|REGRAS PARA|VOZ DE|TOM DE VOZ)\b/i;
@@ -99,12 +103,9 @@ export function montarMapaNatal(dados: DadosNatais): MapaNatal {
   const cab = calculateCabala(dados.birthDate);
   const num = c.numerologia || {};
   const it = num.interpretacoes || {};
-  const odu = c.odu?.odu?.principal || {};
   const buz = c.buzios?.buzios?.principal || {};
   const seph = c.cabala?.cabala?.sephirah || {};
 
-  const odu2 = c.odu?.odu?.complementar || {};
-  const oduS = c.odu?.odu?.sombra || {};
   const buz2 = c.buzios?.buzios?.complementar || {};
   const buzA = c.buzios?.buzios?.alerta || {};
   const pit = num.pitagorica || {};
@@ -113,7 +114,7 @@ export function montarMapaNatal(dados: DadosNatais): MapaNatal {
   const fav = num.favoraveis || {};
   const kar = num.karma || {};
   const vistos = new Set<string>();
-  const orixas = [...(odu.orixas || []), ...(buz.orixas || [])].filter((o: string) => {
+  const orixas = [...(buz.orixas || [])].filter((o: string) => {
     const k = String(o).normalize('NFD').replace(/[\u0300-\u036f\u1ec0-\u1eff]/g, '').replace(/[^a-z]/gi, '').toLowerCase();
     if (!k || vistos.has(k)) return false;
     vistos.add(k);
@@ -142,10 +143,7 @@ export function montarMapaNatal(dados: DadosNatais): MapaNatal {
     { grupo: 'Amor e dinheiro', rotulo: 'No amor', valor: it.alma?.numero ? `alma ${it.alma.numero}` : '—', detalhe: hum.potencialAmoroso },
     { grupo: 'Amor e dinheiro', rotulo: 'No dinheiro', valor: it.expressao?.numero ? `expressão ${it.expressao.numero}` : '—', detalhe: hum.potencialFinanceiro },
     { grupo: 'Amor e dinheiro', rotulo: 'O que sabota', valor: 'autossabotagem', detalhe: hum.autoSabotagem },
-    { grupo: 'Forças espirituais', rotulo: 'Orixás que regem', valor: orixas.length ? orixas.join(', ') : '—', detalhe: 'As forças do odù e da queda de nascimento: é com elas que se pode contar.' },
-    { grupo: 'Forças espirituais', rotulo: 'Odù de nascimento', valor: n(pick(odu, 'nome')), detalhe: [pick(odu, 'significado'), odu.conselho ? `Conselho: ${odu.conselho}` : ''].filter(Boolean).join(' '), sombra: odu.sombra },
-    { grupo: 'Forças espirituais', rotulo: 'Odù que acompanha', valor: n(pick(odu2, 'nome')), detalhe: pick(odu2, 'significado'), sombra: odu2.alerta },
-    { grupo: 'Forças espirituais', rotulo: 'Odù de prova', valor: n(pick(oduS, 'nome')), detalhe: pick(oduS, 'significado'), sombra: oduS.alerta },
+    { grupo: 'Forças espirituais', rotulo: 'Orixás que regem', valor: orixas.length ? orixas.join(', ') : '—', detalhe: 'As forças da queda de nascimento: é com elas que se pode contar.' },
     { grupo: 'Forças espirituais', rotulo: 'Queda dos búzios', valor: n(pick(buz, 'nome') ? `${buz.queda ? `${buz.queda} — ` : ''}${buz.nome}` : ''), detalhe: [pick(buz, 'significado'), buz.conselho ? `Conselho: ${buz.conselho}` : ''].filter(Boolean).join(' '), sombra: buz.sombra },
     { grupo: 'Forças espirituais', rotulo: 'Búzios de alerta', valor: n(pick(buzA, 'nome') ? `${buzA.queda ? `${buzA.queda} — ` : ''}${buzA.nome}` : ''), detalhe: buzA.conselho, sombra: buzA.sombra || buz2.sombra },
     { grupo: 'Forças espirituais', rotulo: 'Anjo guardião', valor: n(anjo), detalhe: 'O anjo que guarda o dia do nascimento: a proteção que caminha junto.' },
@@ -163,10 +161,10 @@ export function montarMapaNatal(dados: DadosNatais): MapaNatal {
     `DADOS NATAIS: ${dados.fullName} · nascimento ${dados.birthDate}${dados.birthTime ? ` às ${dados.birthTime}` : ' (hora não informada)'}`,
     `ASTROLOGIA: signo ${astro.sunSign}, elemento ${astro.element}, modalidade ${astro.modality}, Lua natal ${astro.lunarPhase} (${astro.lunarPhaseDescription})${astro.hourKnown ? `, regente da hora ${astro.planetaryHourRuler}` : ''}. Conselho cósmico: ${astro.cosmicAdvice}`,
     `CABALA (anjo e sephirah por data): anjo guardião ${cab.guardianAngel?.name} (${cab.guardianAngel?.virtue}), coro ${cab.angelicChoir}, arcanjo ${cab.rulingArchangel}, sephirah ${cab.sephirahName}: ${cab.spiritualGuidance}`,
-    `ORIXÁS QUE REGEM (odù e búzios de nascimento): ${orixas.join(', ') || '—'}`,
+    `ORIXÁS QUE REGEM (búzios de nascimento): ${orixas.join(', ') || '—'}`,
     `MOMENTO ATUAL: ano pessoal ${cic.anoPessoal} (${ciclo(cic.anoPessoal)}), mês pessoal ${cic.mesPessoal} (${ciclo(cic.mesPessoal, 'mês')}), dia pessoal ${cic.diaPessoal} (${ciclo(cic.diaPessoal, 'dia')})`,
     `AMOR: ${hum.potencialAmoroso || '—'} · DINHEIRO: ${hum.potencialFinanceiro || '—'} · AUTOSSABOTAGEM: ${hum.autoSabotagem || '—'}`,
-    ...['numerologia', 'astrologia', 'cabala', 'odu', 'buzios'].map((k) => soOsDados(c[k]?.resumoParaCigano)),
+    ...['numerologia', 'astrologia', 'cabala', 'buzios'].map((k) => soOsDados(c[k]?.resumoParaCigano)),
   ].filter(Boolean).join('\n\n'));
 
   return { dados, itens, resumo: resumo.slice(0, 24000) };

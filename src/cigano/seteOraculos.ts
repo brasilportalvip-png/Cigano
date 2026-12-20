@@ -10,8 +10,10 @@ import { calculateCabala } from '../oraculos/cabalaEngine.js';
 import { calculateLoveSynastry } from '../oraculos/loveSynastryEngine.js';
 import { MERINDILOGUN_ODUS } from '../oraculos/buziosEngine.js';
 import { QUEDAS_BUZIOS } from '../oraculos/buzios-supremo.js';
-import { mapaAstral, ELEMENTO_DO_SIGNO, type MapaAstral } from '../oraculos/efemerides.js';
-import { desenhoOdu, lancarOpele, oduDeNascimento, oduIfa, textoDoMeji } from '../oraculos/ifa.js';
+import { mapaAstral, signoDe, ELEMENTO_DO_SIGNO, type MapaAstral } from '../oraculos/efemerides.js';
+import { acharCidade } from '../oraculos/lugar.js';
+import { desenhoOdu, lancarOpele, textoDoMeji } from '../oraculos/ifa.js';
+import type { ChaveLivro } from './livros.js';
 import { ANO_PESSOAL, type DadosNatais } from './natal.js';
 import type { CartaCigano } from './metodo.js';
 import { agoraBrasilia } from './persona.js';
@@ -21,7 +23,7 @@ export const ORACULOS = [
   { id: 'astrologia', titulo: 'Astrologia', subtitulo: 'O céu do dia do nascimento: Sol, Lua e planetas' },
   { id: 'numerologia', titulo: 'Numerologia', subtitulo: 'Os números do nome e da data' },
   { id: 'cabala', titulo: 'Cabala', subtitulo: 'O anjo guardião e a esfera da Árvore da Vida' },
-  { id: 'odu', titulo: 'Odù de Ifá', subtitulo: 'Odù de nascimento e opelê lançado agora (256 caminhos)' },
+  { id: 'odu', titulo: 'Odù de Ifá', subtitulo: 'Opelê lançado agora (256 caminhos)' },
   { id: 'buzios', titulo: 'Búzios', subtitulo: '16 búzios jogados agora' },
   { id: 'compatibilidade', titulo: 'Compatibilidade', subtitulo: 'Os dois mapas lado a lado' },
 ] as const;
@@ -32,9 +34,10 @@ export interface Fato { rotulo: string; valor: string; detalhe?: string }
 export type JogoVisual =
   | { tipo: 'cartas'; cartas: Array<{ casa: string; id: string; nome: string; imagem?: string }> }
   | { tipo: 'buzios'; conchas: boolean[]; abertos: number; fechados: number; queda: string }
-  | { tipo: 'opele'; nascimento: { nome: string; conta: string; marcas: number[] }; jogo: { nome: string; marcas: number[]; numero: number; desenho: string[] } };
+  | { tipo: 'opele'; jogo: { nome: string; marcas: number[]; numero: number; desenho: string[] } };
 
-export interface PreparoOraculo { id: OraculoId; titulo: string; fatos: Fato[]; jogo?: JogoVisual; base: string }
+/** livro: qual parte do livro (odù de Ifá ou queda dos búzios) o servidor junta à base. Nunca vai para a tela. */
+export interface PreparoOraculo { id: OraculoId; titulo: string; fatos: Fato[]; jogo?: JogoVisual; base: string; livro?: ChaveLivro }
 
 export const CASAS_TAROT = [
   { casa: 'Quem é agora', foco: 'como a pessoa está hoje, a energia que carrega e como chega na consulta' },
@@ -57,7 +60,7 @@ function idade(birthDate: string, nowMs: number): number {
 }
 
 function cabecalho(dados: DadosNatais, nowMs: number): string {
-  return `CONSULENTE: ${dados.fullName} · nascimento ${dados.birthDate.split('-').reverse().join('/')}${dados.birthTime ? ` às ${dados.birthTime}` : ' (hora não informada)'} · ${idade(dados.birthDate, nowMs)} anos · consulta em ${agoraBrasilia(nowMs)}`;
+  return `CONSULENTE: ${dados.fullName} · nascimento ${dados.birthDate.split('-').reverse().join('/')}${dados.birthTime ? ` às ${dados.birthTime}` : ' (hora não informada)'}${dados.birthPlace ? ` em ${dados.birthPlace}` : ' (cidade não informada)'} · ${idade(dados.birthDate, nowMs)} anos · consulta em ${agoraBrasilia(nowMs)}`;
 }
 
 // --------------------------------------------------------------------------------------------- Tarô
@@ -92,6 +95,9 @@ const SENTIDO_ASTRO: Record<string, string> = {
   Netuno: 'sonhos, espiritualidade e ilusões (geração)',
 };
 
+const CASA_SENTIDO = ['eu, corpo, jeito de ser', 'dinheiro e valores', 'irmãos, estudos, comunicação', 'lar, família, raízes, a mãe', 'amores, filhos, prazer, criatividade', 'trabalho do dia a dia e saúde', 'casamento, sócios, inimigos declarados', 'crises, sexo, heranças, transformação', 'fé, viagens, estudos superiores', 'carreira, destino público, o pai', 'amigos, grupos, sonhos', 'o oculto, karma, inimigos ocultos, espiritualidade'];
+const fmt = (lon: number) => { const s = signoDe(lon); return `${s.signo} ${s.grau}°${String(s.minuto).padStart(2, '0')}'`; };
+
 export function textoMapaAstral(m: MapaAstral): string[] {
   const linhas = m.posicoes.map((p) => {
     const lua = p.astro === 'Lua' && !m.horaConhecida && m.luaPossivel.length > 1
@@ -104,23 +110,33 @@ export function textoMapaAstral(m: MapaAstral): string[] {
     `Elementos (peso): Fogo ${m.elementos.Fogo}, Terra ${m.elementos.Terra}, Ar ${m.elementos.Ar}, Água ${m.elementos.Água}. Dominante: ${m.elementoDominante}. Mais fraco: ${m.elementoFraco}.`,
     `Modalidades: Cardinal ${m.modalidades.Cardinal}, Fixo ${m.modalidades.Fixo}, Mutável ${m.modalidades.Mutável}.`,
     m.aspectos.length ? `Aspectos principais: ${m.aspectos.map((a) => `${a.a} ${a.tipo} ${a.b} (orbe ${a.orbe}°)`).join('; ')}` : 'Aspectos principais: nenhum aspecto forte entre os planetas pessoais.',
-    'Ascendente e casas: não calculados (sem a cidade de nascimento).',
+    ...(m.casas ? [
+      `Ascendente: ${fmt(m.casas.ascendente)} — como a pessoa chega, a máscara, o corpo e o jeito de começar`,
+      `Meio do Céu: ${fmt(m.casas.meioDoCeu)} — vocação, carreira e o que a vida pede que ela realize`,
+      `Casas (Placidus, ${m.lugar!.nome} - ${m.lugar!.uf}): ${m.casas.cuspides.map((c, i) => `${i + 1}ª ${fmt(c)}`).join('; ')}`,
+      `Astros nas casas: ${m.posicoes.map((p) => `${p.astro} na casa ${m.casas!.casaDoAstro[p.astro]} (${CASA_SENTIDO[m.casas!.casaDoAstro[p.astro]! - 1]})`).join('; ')}`,
+    ] : [m.horaConhecida ? 'Ascendente e casas: não calculados (sem a cidade de nascimento).' : 'Ascendente e casas: não calculados (sem a hora de nascimento).']),
   ];
 }
 
 export function oraculoAstrologia(dados: DadosNatais, nowMs: number): PreparoOraculo {
-  const m = mapaAstral(dados.birthDate, dados.birthTime);
+  const m = mapaAstral(dados.birthDate, dados.birthTime, acharCidade(dados.birthPlace));
   const fatos: Fato[] = m.posicoes.map((p) => ({
     rotulo: p.astro,
     valor: p.astro === 'Lua' && !m.horaConhecida && m.luaPossivel.length > 1 ? m.luaPossivel.join(' ou ') : `${p.signo} ${p.grau}°${p.retrogrado ? ' ℞' : ''}`,
     detalhe: SENTIDO_ASTRO[p.astro],
   }));
+  if (m.casas) {
+    fatos.unshift({ rotulo: 'Meio do Céu', valor: fmt(m.casas.meioDoCeu), detalhe: 'vocação e destino público' });
+    fatos.unshift({ rotulo: 'Ascendente', valor: fmt(m.casas.ascendente), detalhe: 'como a pessoa chega e se mostra' });
+    for (const f of fatos) { const casa = m.casas.casaDoAstro[f.rotulo as keyof typeof m.casas.casaDoAstro]; if (casa) f.valor += ` · casa ${casa}`; }
+  }
   fatos.push({ rotulo: 'Lua do nascimento', valor: m.fase.nome, detalhe: m.fase.sentido });
   fatos.push({ rotulo: 'Elemento forte', valor: m.elementoDominante, detalhe: `falta ${m.elementoFraco}` });
   const ceuHoje = mapaAstral(new Date(nowMs - 3 * 3_600_000).toISOString().slice(0, 10), new Date(nowMs - 3 * 3_600_000).toISOString().slice(11, 16));
   const base = [
     cabecalho(dados, nowMs),
-    'MAPA DO NASCIMENTO (posições reais calculadas; zodíaco tropical; horário de Brasília):',
+    `MAPA DO NASCIMENTO (posições reais calculadas; zodíaco tropical; hora do relógio ${m.lugar ? `em ${m.lugar.nome} - ${m.lugar.uf}` : 'de Brasília'}, com o horário de verão da época):`,
     ...textoMapaAstral(m),
     '',
     'CÉU DE HOJE (trânsitos para comparar com o mapa):',
@@ -205,28 +221,23 @@ function textoOdu(t: any): string {
 }
 
 export function oraculoOdu(dados: DadosNatais, nowMs: number, rand?: (n: number) => number): PreparoOraculo {
-  const nasc = oduDeNascimento(dados.birthDate);
   const { odu, marcas } = lancarOpele(rand);
-  const nascOdu = oduIfa(nasc.meji, nasc.meji);
-  const tN = textoDoMeji(nasc.meji), tD = textoDoMeji(odu.direita), tE = textoDoMeji(odu.esquerda);
+  const tD = textoDoMeji(odu.direita), tE = textoDoMeji(odu.esquerda);
   const fatos: Fato[] = [
-    { rotulo: 'Odù de nascimento', valor: nascOdu.nome, detalhe: `pela data: ${nasc.conta}` },
     { rotulo: 'Opelê lançado agora', valor: odu.nome, detalhe: `caminho ${odu.numero} de 256` },
     { rotulo: 'Perna direita (manda)', valor: odu.direita.nome, detalhe: tD?.significado },
     { rotulo: 'Perna esquerda', valor: odu.esquerda.nome, detalhe: tE?.significado },
-    { rotulo: 'Orixás e forças', valor: [...new Set([...(tN?.orixas || []), ...(tD?.orixas || [])])].slice(0, 6).join(', ') || '—' },
+    { rotulo: 'Orixás e forças', valor: [...new Set([...(tD?.orixas || []), ...(odu.meji ? [] : tE?.orixas || [])])].slice(0, 6).join(', ') || '—' },
   ];
   const base = [
     cabecalho(dados, nowMs),
-    'ODÙ DE IFÁ',
-    `1) ODÙ DE NASCIMENTO (pela data, método numerológico popular — soma dos dígitos de DD/MM/AAAA até 1–16: ${nasc.conta}): ${nascOdu.nome}`,
-    textoOdu(tN),
-    `2) OPELÊ LANÇADO AGORA (8 metades, sorteio real): ${odu.nome} — caminho ${odu.numero} dos 256${odu.meji ? ' (Méjì: as duas pernas iguais, força dobrada)' : ' (Ọmọ Odù: perna direita manda, esquerda completa)'}`,
+    'ODÙ DE IFÁ (o odù só se conhece jogando: não existe odù pela data de nascimento)',
+    `OPELÊ LANÇADO AGORA (8 metades, sorteio real): ${odu.nome} — caminho ${odu.numero} dos 256${odu.meji ? ' (Méjì: as duas pernas iguais, força dobrada)' : ' (Ọmọ Odù: perna direita manda, esquerda completa)'}`,
     `Desenho (esquerda | direita): ${desenhoOdu(odu).join(' / ')}`,
     `Perna direita — ${odu.direita.nome}:`, textoOdu(tD),
     ...(odu.meji ? [] : [`Perna esquerda — ${odu.esquerda.nome}:`, textoOdu(tE)]),
-  ].join('\n');
-  return { id: 'odu', titulo: 'Odù de Ifá', fatos, base, jogo: { tipo: 'opele', nascimento: { nome: nascOdu.nome, conta: nasc.conta, marcas: [...nasc.meji.marcas, ...nasc.meji.marcas] }, jogo: { nome: odu.nome, marcas, numero: odu.numero, desenho: desenhoOdu(odu) } } };
+  ].filter(Boolean).join('\n');
+  return { id: 'odu', titulo: 'Odù de Ifá', fatos, base, livro: { tipo: 'ifa', direita: odu.direita.ordem, esquerda: odu.esquerda.ordem }, jogo: { tipo: 'opele', jogo: { nome: odu.nome, marcas, numero: odu.numero, desenho: desenhoOdu(odu) } } };
 }
 
 // ---------------------------------------------------------------------------------------------- Búzios
@@ -252,23 +263,21 @@ export function oraculoBuzios(dados: DadosNatais, nowMs: number, rand?: (n: numb
     q ? [`tradução: ${q.traducao}`, `significado: ${q.significado}`, `luz: ${q.luz}`, `sombra: ${q.sombra}`, `conselho: ${q.conselho}`, `orixás: ${(q.orixas || []).join(', ')}`, `cores: ${(q.cores || []).join(', ')}`].map((l) => `  ${l}`).join('\n') : '',
     m ? `  energia (merindilogun): ${m.energy}\n  conselho: ${m.advice}\n  cuidado: ${m.shadow}` : '',
   ].filter(Boolean).join('\n');
-  return { id: 'buzios', titulo: 'Búzios', fatos, base, jogo: { tipo: 'buzios', conchas, abertos, fechados: 16 - abertos, queda: nome } };
+  return { id: 'buzios', titulo: 'Búzios', fatos, base, ...(abertos >= 1 ? { livro: { tipo: 'buzios' as const, queda: abertos } } : {}), jogo: { tipo: 'buzios', conchas, abertos, fechados: 16 - abertos, queda: nome } };
 }
 
 // ------------------------------------------------------------------------------------- Compatibilidade
 export function oraculoCompatibilidade(dados: DadosNatais, outra: DadosNatais | null, nowMs: number): PreparoOraculo | null {
   if (!outra) return null;
-  const a = mapaAstral(dados.birthDate, dados.birthTime), b = mapaAstral(outra.birthDate, outra.birthTime);
+  const a = mapaAstral(dados.birthDate, dados.birthTime, acharCidade(dados.birthPlace)), b = mapaAstral(outra.birthDate, outra.birthTime, acharCidade(outra.birthPlace));
   const pa = (m: MapaAstral, astro: string) => m.posicoes.find((p) => p.astro === astro)!;
   const ca: any = buildConsultaSuprema({ fullName: dados.fullName, birthDate: dados.birthDate, birthTime: dados.birthTime || null, question: '' } as any);
   const cb: any = buildConsultaSuprema({ fullName: outra.fullName, birthDate: outra.birthDate, birthTime: outra.birthTime || null, question: '' } as any);
-  const oa = oduDeNascimento(dados.birthDate), ob = oduDeNascimento(outra.birthDate);
   let sin: any = null;
   try { sin = calculateLoveSynastry({ name1: dados.fullName, birthDate1: dados.birthDate, birthTime1: dados.birthTime, name2: outra.fullName, birthDate2: outra.birthDate, birthTime2: outra.birthTime } as any); } catch { sin = null; }
   const primeiro = (s: string) => s.split(' ')[0];
   const fatos: Fato[] = ['Sol', 'Lua', 'Vênus', 'Marte'].map((astro) => ({ rotulo: astro, valor: `${pa(a, astro).signo} × ${pa(b, astro).signo}`, detalhe: `${ELEMENTO_DO_SIGNO[pa(a, astro).signo]} com ${ELEMENTO_DO_SIGNO[pa(b, astro).signo]}` }));
   fatos.push({ rotulo: 'Caminho de vida', valor: `${nn(ca.numerologia?.pitagorica?.caminhoVida)} × ${nn(cb.numerologia?.pitagorica?.caminhoVida)}` });
-  fatos.push({ rotulo: 'Odù de nascimento', valor: `${oa.meji.nome} × ${ob.meji.nome}` });
   if (sin?.numerologicalResonance?.resonanceScore != null) fatos.push({ rotulo: 'Ressonância', valor: String(sin.numerologicalResonance.resonanceScore), detalhe: sin.numerologicalResonance.relationshipVibration });
   const cruz: string[] = [];
   for (const x of ['Sol', 'Lua', 'Vênus', 'Marte']) for (const y of ['Sol', 'Lua', 'Vênus', 'Marte']) {
@@ -284,35 +293,51 @@ export function oraculoCompatibilidade(dados: DadosNatais, outra: DadosNatais | 
     `Encontros entre os mapas (sinastria): ${cruz.join('; ') || 'nenhum aspecto forte entre Sol, Lua, Vênus e Marte'}`,
     `Numerologia: ${dados.fullName} caminho ${ca.numerologia?.pitagorica?.caminhoVida}, alma ${ca.numerologia?.pitagorica?.alma}; ${outra.fullName} caminho ${cb.numerologia?.pitagorica?.caminhoVida}, alma ${cb.numerologia?.pitagorica?.alma}`,
     sin ? `Ressonância numerológica ${sin.numerologicalResonance?.resonanceScore} — ${sin.numerologicalResonance?.relationshipVibration}; lição em comum: ${sin.numerologicalResonance?.karmicLessonShared}; cabala: ${sin.cabalisticAlignment?.sefira1} × ${sin.cabalisticAlignment?.sefira2} (${sin.cabalisticAlignment?.pillarDynamic})` : '',
-    `Odù de nascimento: ${oa.meji.nome} × ${ob.meji.nome}`,
   ].filter(Boolean).join('\n');
   return { id: 'compatibilidade', titulo: 'Compatibilidade', fatos, base };
 }
 
 // ---------------------------------------------------------------------------------- Instrução da IA
 const ESTRUTURA: Record<OraculoId, string> = {
-  tarot: 'Leia CASA POR CASA, na ordem (um bloco para cada uma das 7 casas, com o nome da casa como título), ligando a carta ao foco da casa e à vida real da pessoa. Depois escreva "Síntese das cartas:" juntando tudo (o que as cartas repetem, o recado principal) e "Conselho do Cigano:".',
-  astrologia: 'Escreva blocos com estes títulos: "Essência:" (Sol), "Emoções:" (Lua; se a hora não foi dada e a Lua tem dois signos possíveis, explique os dois jeitos), "Mente e palavra:" (Mercúrio), "Amor e prazer:" (Vênus), "Desejo e ação:" (Marte), "Sorte e provas:" (Júpiter e Saturno), "Elementos:" (o que sobra e o que falta), "Aspectos:" (os encontros mais fortes e o que eles causam), "Momento atual:" (céu de hoje comparado ao mapa) e "Conselho do Cigano:".',
-  numerologia: 'Escreva blocos com estes títulos: "Caminho de vida:", "Talento:" (expressão), "Desejo da alma:", "Como os outros veem:" (personalidade), "Destino e maturidade:", "Fase da vida:" (o pináculo e o desafio da idade atual, dizendo a idade), "Karma:" (lições e dívidas), "Ano pessoal:" (o que este ano pede, mês e dia) e "Conselho do Cigano:".',
-  cabala: 'Escreva blocos com estes títulos: "Anjo guardião:" (quem é, o dom e a proteção que esse anjo dá pela tradição dos 72 anjos), "Coro e arcanjo:", "Sephirah:" (a esfera da Árvore da Vida, luz e sombra na vida da pessoa), "Missão da alma:", "Como chamar o anjo:" (dia, vela, cor, oração simples; cite o salmo tradicional do anjo SÓ se tiver certeza) e "Conselho do Cigano:".',
-  odu: 'Escreva blocos com estes títulos: "Odù de nascimento:" (o que esse odù diz do destino, explicando que é pela data), "Opelê de agora:" (o odù que caiu agora e o recado dele para o momento), "Perna direita e perna esquerda:" (como as duas forças se juntam; se for Méjì, a força dobrada), "Orixás e forças:", "Caminhos abertos:", "Caminhos fechados:" (os perigos e o que evitar) e "Conselho do Cigano:". Não prescreva ebó, sacrifício ou ritual específico: diga que isso o babalawo confirma no jogo presencial. Não invente ẹsẹ (versos) nem nomes de odù.',
-  buzios: 'Escreva blocos com estes títulos: "A queda:" (quantos abertos e o que a queda significa), "Quem fala:" (os orixás da queda), "O recado:" (o que a queda diz da vida agora), "Luz:", "Sombra:", "Cores e proteção:" e "Conselho do Cigano:". Não prescreva ebó nem trabalho específico.',
-  compatibilidade: 'Escreva blocos com estes títulos: "Atração:" (Vênus e Marte), "Emoções:" (as Luas), "Essência:" (os Sóis), "Encontros entre os mapas:" (os aspectos entre eles), "Números do casal:", "Odùs do casal:", "Pontos fortes:", "Pontos de atrito:" e "Conselho do Cigano:" (realista: diga se combina, o que precisa para dar certo e o que pode destruir).',
+  tarot: 'Leia CASA POR CASA, na ordem, um bloco para cada uma das 7 casas, com o nome da casa como título (ex.: "Quem é agora:"). Em cada casa: o que a carta mostra na vida real da pessoa, o que ela vive sem contar a ninguém e o que a carta pede. Depois: "O recado das cartas:" (o que as cartas repetem e o que estava escrito para este momento) e "Despertar:" (o chamado para mudar, com um passo prático).',
+  astrologia: 'Blocos com estes títulos: "O céu do seu nascimento:" (o que o céu daquele dia escreveu para a vida da pessoa)' + ', "Essência:" (Sol), "Emoções:" (Lua; sem hora, explique os signos possíveis), "Ascendente:" (só se foi calculado: como a pessoa chega e o que os outros veem), "Mente e palavra:" (Mercúrio), "Amor:" (Vênus e a casa 7 se houver), "Desejo e coragem:" (Marte), "Sorte e provas:" (Júpiter e Saturno: onde a vida ajuda e onde cobra; o retorno de Saturno por volta dos 29 anos e dos 58 anos, se a idade passou por ele), "Sua história:" (as fases da vida até hoje pelos ciclos dos planetas: infância, juventude, idade atual), "Momento atual:" (o céu de hoje sobre o mapa) e "Despertar:".',
+  numerologia: 'Blocos com estes títulos: "Seu número de destino:" (o caminho de vida e o que a alma veio aprender), "Talento:" (expressão), "Desejo da alma:", "Como os outros veem:" (personalidade), "Sua história:" (os pináculos e desafios fase por fase, do nascimento até a idade atual, explicando o que cada fase trouxe e por que), "Karma:" (lições e dívidas: o que se repete na vida e por quê), "Onde errou e onde vai acertar:", "Este ano:" (ano, mês e dia pessoal) e "Despertar:".',
+  cabala: 'Blocos com estes títulos: "Seu anjo guardião:" (quem é, o dom e a proteção que esse anjo dá pela tradição dos 72 anjos), "Coro e arcanjo:", "Sua esfera na Árvore da Vida:" (a sephirah: luz e sombra na vida da pessoa), "O que estava escrito:" (a missão da alma antes de nascer), "Por que as coisas acontecem:" (o aprendizado por trás das dores), "Como chamar o anjo:" (dia, vela, cor, oração simples; cite o salmo tradicional do anjo SÓ se tiver certeza) e "Despertar:".',
+  odu: 'Blocos com estes títulos: "O opelê de agora:" (o odù que caiu agora, o nome dele na tradição e o recado para o momento; deixe claro que o odù se conhece jogando, não pela data), "O que estava escrito:" (na tradição de Ifá, Orí escolhe o destino antes de nascer: o que este odù revela disso para esta pessoa), "As duas pernas:" (como as duas forças se juntam; se for Méjì, a força dobrada), "O que o odù conta:" (os ensinamentos e as histórias do livro deste odù, contados com as suas palavras e ligados à vida da pessoa), "Orixás e forças:", "Caminhos abertos:", "Caminhos fechados:" (os perigos e o que evitar), "O ebó do livro:" (só se o trecho do livro trouxer ebó: diga o que o livro indica e que deve ser feito por babalawo de confiança; se não trouxer, não escreva este bloco) e "Despertar:". Não invente ẹsẹ (versos), itàn (histórias), ebó nem nomes de odù: use só o que veio nos dados e no trecho do livro.',
+  buzios: 'Blocos com estes títulos: "A queda:" (quantos abertos e o que a queda significa), "Quem fala:" (os orixás da queda), "O recado:" (o que a queda diz da vida agora, pelo livro), "Luz:", "Sombra:", "Com quem pode contar:" (o tipo de pessoa e de força espiritual que ajuda, pelo que a queda mostra), "Cores e proteção:", "O ebó do livro:" (só se o trecho do livro trouxer ebó, banho ou oferenda: diga o que o livro indica e que deve ser feito pelo pai ou mãe de santo de confiança; se não trouxer, não escreva este bloco) e "Despertar:". Não invente ebó, banho nem trabalho: use só o que veio no trecho do livro.',
+  compatibilidade: 'Blocos com estes títulos: "Atração:" (Vênus e Marte), "Emoções:" (as Luas), "Essência:" (os Sóis), "Encontros entre os mapas:" (os aspectos entre eles), "Números do casal:", "Odùs do casal:", "Pontos fortes:", "Pontos de atrito:", "O que estava escrito:" (o aprendizado que um veio trazer ao outro) e "Despertar:" (realista: diga se combina, o que precisa para dar certo e o que pode destruir).',
 };
+
+const REGRAS = `REGRAS DE OURO
+- Use SOMENTE os dados calculados que vêm abaixo (e o trecho do livro, quando vier). Nunca invente signo, grau, casa, número, carta, anjo, odù, queda, orixá ou ebó. Se faltar um dado (hora, cidade), diga com naturalidade o que ele mostraria.
+- Fale DIRETAMENTE com a pessoa, de "você", chamando pelo primeiro nome de vez em quando. Esta leitura será enviada a ela.
+- Português do Brasil muito fácil: frases curtas, palavras do dia a dia. Quando usar um termo da tradição (odù, sephirah, Méjì, ascendente), explique em poucas palavras na mesma frase. Quem nunca estudou entende; quem estuda reconhece a tradição.
+- PROFUNDO e PESSOAL: fale da vida real (infância, família, amor, dinheiro, trabalho, amizades, fé), do que ela provavelmente viveu, sente e esconde. Nada de frase genérica que serviria para qualquer um.
+- Faça a pessoa parar e pensar: mostre por que as coisas acontecem, o padrão que se repete, onde errou e onde vai acertar, com quem pode contar. Mostre que antes de nascer já havia um caminho e um aprendizado escritos, e que a espiritualidade cobra o alinhamento com esse destino. Toque a alma e desperte a vontade de mudar.
+- Com amor e verdade: mostre luz e sombra com respeito. Não assuste. Não preveja morte, doença grave, acidente ou traição certa; não diga que alguém fez trabalho ou feitiço; não dê garantia sobre dinheiro, saúde ou justiça. Para saúde, oriente procurar médico; para decisões sérias, pensar com calma.
+- Respeite as tradições: astrologia tropical; numerologia pitagórica; cabala dos 72 anjos; Ifá e búzios com respeito ao culto (não substitui o babalawo nem o pai ou a mãe de santo).
+- Formato: sem markdown (nada de #, *, listas com traço ou negrito). Cada bloco começa numa linha nova com um título curto seguido de dois-pontos (só letras e espaços no título, até 30 letras). Linha em branco entre os blocos.`;
 
 export function promptOraculo(id: OraculoId, p: { nowMs: number; nomeDono: string | null }): string {
   return `Você é o CIGANO da Magia do Tarot — o Reino Encantado das Cartas. Você é HOMEM: fale sempre no masculino.
-Você está escrevendo a leitura completa de UM oráculo (${ORACULOS.find((o) => o.id === id)!.titulo}) para o Cigano${p.nomeDono ? ` ${p.nomeDono}` : ''}, que vai usar esta leitura para entender e decifrar a pessoa no atendimento. Agora é ${agoraBrasilia(p.nowMs)} (Brasília).
+Você está escrevendo a leitura completa de UM oráculo (${ORACULOS.find((o) => o.id === id)!.titulo}) para a pessoa que veio consultar${p.nomeDono ? ` com o Cigano ${p.nomeDono}` : ''}. Agora é ${agoraBrasilia(p.nowMs)} (Brasília).
 
-REGRAS DE OURO
-- Use SOMENTE os dados calculados que vêm abaixo. Nunca invente signo, grau, número, carta, anjo, odù, queda ou orixá. Se faltar um dado, diga que falta.
-- Seja PROFUNDO e PERSONALIZADO: fale da vida real desta pessoa (amor, família, dinheiro, trabalho, saúde emocional, espiritualidade), com exemplos concretos do que ela provavelmente vive, sente e esconde. Chame a pessoa pelo primeiro nome.
-- Mostre luz e sombra com honestidade e respeito. Nada de frases genéricas que serviriam para qualquer um.
-- Português do Brasil simples e direto, frases curtas, sem termos técnicos sem explicar. Sem markdown: nada de #, *, listas com traço ou negrito.
-- Cada bloco começa numa linha nova com um título curto seguido de dois-pontos (só letras e espaços no título, até 30 letras). Ex.: "Essência: ...". Deixe uma linha em branco entre os blocos.
-- Tamanho: entre 600 e 1000 palavras.
-- Respeite as tradições: astrologia tropical; numerologia pitagórica; cabala dos 72 anjos; Ifá (odùs) e búzios com respeito ao culto. Não substitua o babalawo nem o pai ou mãe de santo.
+${REGRAS}
+- Tamanho: entre 800 e 1300 palavras.
 
 ESTRUTURA
 ${ESTRUTURA[id]}`;
+}
+
+/** A mensagem final do Cigano: junta os 7 oráculos numa só história. */
+export function promptMensagemFinal(p: { nowMs: number; nomeDono: string | null }): string {
+  return `Você é o CIGANO da Magia do Tarot — o Reino Encantado das Cartas. Você é HOMEM: fale sempre no masculino.
+Você acabou de abrir os 7 oráculos para a pessoa${p.nomeDono ? ` (atendimento do Cigano ${p.nomeDono})` : ''}. Agora escreva a MENSAGEM FINAL DO CIGANO, que fecha a consulta e une tudo numa só história. Agora é ${agoraBrasilia(p.nowMs)} (Brasília).
+
+${REGRAS}
+- Use o que os 7 oráculos disseram (vêm abaixo). Quando dois ou mais oráculos disserem a mesma coisa, diga isso: é a confirmação.
+- Tamanho: entre 700 e 1100 palavras.
+
+ESTRUTURA
+Blocos com estes títulos: "Antes de você nascer:" (o caminho e o aprendizado escritos), "Sua história até hoje:" (do nascimento até agora, as fases e por que aconteceram), "O que se repete:" (o padrão que os oráculos mostram), "Onde errou:", "Onde vai acertar:", "Com quem pode contar:", "Sua espiritualidade:" (anjo, orixás, guias e como se fortalecer), "O que a vida está cobrando agora:" e "Despertar:" (a mensagem final para a alma, que dá vontade de mudar, com três passos simples para começar hoje).`;
 }

@@ -4,21 +4,16 @@
  * Cada bloco mostra o jogo (cartas, búzios, opelê), os dados calculados e a leitura profunda.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, Plus, RefreshCw } from 'lucide-react';
 import { cigano, type DadosNatais, type JogoOraculo, type OraculoPublico } from '../../cigano/client/api.js';
 import { BotaoCopiar, TextoComRotulos } from './Mesa.js';
+import { CampoCidade } from './CampoCidade.js';
+import { SETE, consultaCompleta, dataBR, textoParaCopiar, type EstadoOraculo } from '../../cigano/copiaConsulta.js';
+export { SETE, consultaCompleta };
 
-export const SETE = [
-  { id: 'tarot', titulo: 'Tarô de Thoth', subtitulo: 'Sete cartas abertas agora para a vida da pessoa', simbolo: '✦' },
-  { id: 'astrologia', titulo: 'Astrologia', subtitulo: 'O céu do dia do nascimento: Sol, Lua e planetas', simbolo: '☉' },
-  { id: 'numerologia', titulo: 'Numerologia', subtitulo: 'Os números do nome e da data', simbolo: '#' },
-  { id: 'cabala', titulo: 'Cabala', subtitulo: 'O anjo guardião e a esfera da Árvore da Vida', simbolo: '✡' },
-  { id: 'odu', titulo: 'Odù de Ifá', subtitulo: 'Odù de nascimento e opelê lançado agora (256 caminhos)', simbolo: '◈' },
-  { id: 'buzios', titulo: 'Búzios', subtitulo: '16 búzios jogados agora', simbolo: '◉' },
-  { id: 'compatibilidade', titulo: 'Compatibilidade', subtitulo: 'Os dois mapas lado a lado', simbolo: '♥' },
-] as const;
 
-type Estado = { status: 'carregando' | 'pronto' | 'erro'; oraculo?: OraculoPublico; leitura?: string | null; erro?: string };
+
+type Estado = EstadoOraculo;
 
 const chaveDe = (d: DadosNatais) => `cigano7:${d.fullName}|${d.birthDate}|${d.birthTime || ''}`;
 
@@ -89,40 +84,67 @@ export function JogoVisual({ jogo }: { jogo: JogoOraculo }) {
         <p className="mt-2 text-sm font-bold text-[#f5d67a]">{jogo.jogo.nome}</p>
         <p className="text-[10px] text-slate-500">caminho {jogo.jogo.numero} de 256</p>
       </div>
-      <div className="text-center">
-        <p className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">Odù de nascimento</p>
-        <Marcas marcas={jogo.nascimento.marcas} />
-        <p className="mt-2 text-sm font-bold text-[#f5d67a]">{jogo.nascimento.nome}</p>
-        <p className="text-[10px] text-slate-500 max-w-[180px]">pela data: {jogo.nascimento.conta}</p>
-      </div>
     </div>
   );
 }
 
-function textoParaCopiar(titulo: string, nome: string, e?: Estado): string {
-  if (!e?.oraculo) return '';
-  return [`✦ ${titulo.toUpperCase()} — ${nome}`, ...e.oraculo.fatos.map((f) => `${f.rotulo}: ${f.valor}`), '', e.leitura || ''].join('\n').trim();
+/** Ficha da pessoa, no topo: os dados e o principal de cada oráculo assim que sai. */
+function Ficha({ dados, estados }: { dados: DadosNatais; estados: Record<string, Estado> }) {
+  const fato = (id: string, rotulo: string) => estados[id]?.oraculo?.fatos.find((f) => f.rotulo === rotulo)?.valor;
+  const itens: Array<[string, string | undefined]> = [
+    ['Nascimento', `${dataBR(dados.birthDate)}${dados.birthTime ? ` às ${dados.birthTime}` : ' · hora não informada'}`],
+    ['Cidade', dados.birthPlace || 'não informada'],
+    ['Sol', fato('astrologia', 'Sol')],
+    ['Lua', fato('astrologia', 'Lua')],
+    ['Ascendente', fato('astrologia', 'Ascendente')],
+    ['Caminho de vida', fato('numerologia', 'Caminho de vida')],
+    ['Anjo guardião', fato('cabala', 'Anjo guardião')],
+  ];
+  return (
+    <div data-testid="ficha-pessoa" className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
+      {itens.filter(([, v]) => v).map(([r, v]) => (
+        <div key={r} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+          <p className="text-[10px] uppercase tracking-wider text-slate-400">{r}</p>
+          <p className="text-sm font-bold text-slate-100 leading-snug">{v}</p>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function FormOutra({ onSubmit }: { onSubmit: (d: DadosNatais) => void }) {
   const [fullName, setFullName] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [birthTime, setBirthTime] = useState('');
+  const [birthPlace, setBirthPlace] = useState('');
   const inp = 'w-full h-11 rounded-xl bg-black/60 border border-[#d4a937]/40 px-3 text-sm text-slate-100';
   return (
-    <form data-testid="form-compatibilidade" className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]"
-      onSubmit={(e) => { e.preventDefault(); if (fullName.trim().length >= 2 && birthDate) onSubmit({ fullName: fullName.trim(), birthDate, birthTime: birthTime || null }); }}>
+    <form data-testid="form-compatibilidade" className="grid gap-2 sm:grid-cols-[1fr_auto_auto]"
+      onSubmit={(e) => { e.preventDefault(); if (fullName.trim().length >= 2 && birthDate) onSubmit({ fullName: fullName.trim(), birthDate, birthTime: birthTime || null, birthPlace: birthPlace.trim() || null }); }}>
       <input className={inp} placeholder="Nome completo da outra pessoa" value={fullName} onChange={(e) => setFullName(e.target.value)} aria-label="Nome da outra pessoa" />
       <input className={inp} type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} aria-label="Data de nascimento da outra pessoa" />
       <input className={inp} type="time" value={birthTime} onChange={(e) => setBirthTime(e.target.value)} aria-label="Hora (se souber)" />
+      <div className="sm:col-span-2"><CampoCidade valor={birthPlace} onChange={setBirthPlace} className={inp} /></div>
       <button type="submit" className="h-11 px-4 rounded-xl bg-[#d4a937] text-black font-black text-sm cursor-pointer">Comparar</button>
     </form>
   );
 }
 
-export function SeteOraculos({ dados }: { dados: DadosNatais }) {
+/** Pedido vindo da voz do Cigano (cada pedido novo tem um número "n" diferente). */
+export interface ComandoOraculos { n: number; tipo: 'copiar' | 'jogar_tudo' | 'ler' | 'ver' | 'mensagem_final' | 'comparar'; alvo?: string; outra?: DadosNatais }
+
+/** Remove do aparelho as leituras guardadas de uma pessoa (ao apagar a consulta). */
+export function apagarLeiturasGuardadas(nome: string, nascimento: string) {
+  try {
+    const prefixo = `cigano7:${nome}|${nascimento}|`;
+    for (const k of Object.keys(localStorage)) if (k.startsWith(prefixo)) localStorage.removeItem(k);
+  } catch { /* sem armazenamento */ }
+}
+
+export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: DadosNatais; comando?: ComandoOraculos | null; onAviso?: (texto: string) => void; onNova?: () => void }) {
   const [estados, setEstados] = useState<Record<string, Estado>>(() => guardado(dados));
   const [outra, setOutra] = useState<DadosNatais | null>(null);
+  const [final, setFinal] = useState<Estado>({ status: 'carregando' });
   const atual = useRef(dados);
   atual.current = dados;
 
@@ -143,33 +165,102 @@ export function SeteOraculos({ dados }: { dados: DadosNatais }) {
     }
   }, []);
 
+  const lerFinal = useCallback(async (est: Record<string, Estado>) => {
+    const alvo = atual.current;
+    const leituras = SETE.filter((o) => est[o.id]?.status === 'pronto' && est[o.id]?.leitura).map((o) => ({ titulo: o.titulo, leitura: est[o.id]!.leitura! }));
+    setFinal({ status: 'carregando' });
+    try {
+      const r = await cigano.mensagemFinal(alvo, leituras);
+      if (atual.current !== alvo) return;
+      setFinal(r.leitura ? { status: 'pronto', leitura: r.leitura } : { status: 'erro', erro: r.erro });
+      if (r.leitura) try { localStorage.setItem(`${chaveDe(alvo)}:final`, r.leitura); } catch { /* ignora */ }
+    } catch (e: any) {
+      if (atual.current === alvo) setFinal({ status: 'erro', erro: e?.message || 'Não deu agora.' });
+    }
+  }, []);
+
   useEffect(() => {
     const salvos = guardado(dados);
     setEstados(salvos);
     setOutra(null);
+    let fin: string | null = null;
+    try { fin = localStorage.getItem(`${chaveDe(dados)}:final`); } catch { /* sem armazenamento */ }
+    setFinal(fin ? { status: 'pronto', leitura: fin } : { status: 'carregando' });
     for (const o of SETE) if (o.id !== 'compatibilidade' && !salvos[o.id]) void ler(o.id);
-  }, [dados.fullName, dados.birthDate, dados.birthTime, ler]);
+  }, [dados.fullName, dados.birthDate, dados.birthTime, dados.birthPlace, ler]);
+
+  // A mensagem final sai sozinha quando os 6 oráculos da pessoa terminam
+  const seisProntos = SETE.filter((o) => o.id !== 'compatibilidade').every((o) => estados[o.id] && estados[o.id].status !== 'carregando');
+  const algumPronto = SETE.some((o) => estados[o.id]?.status === 'pronto');
+  const pedidoFinal = useRef('');
+  useEffect(() => {
+    const chave = chaveDe(dados);
+    if (seisProntos && algumPronto && final.status === 'carregando' && pedidoFinal.current !== chave) {
+      pedidoFinal.current = chave;
+      void lerFinal(estados);
+    }
+  }, [seisProntos, algumPronto, final.status, estados, dados, lerFinal]);
 
   const primeiro = dados.fullName.split(' ')[0];
-  const consultaInteira = () => SETE.map((o) => textoParaCopiar(o.titulo, dados.fullName, estados[o.id])).filter(Boolean).join('\n\n— — —\n\n');
+  const copiarTudo = () => consultaCompleta(dados, estados, final.status === 'pronto' ? final.leitura || null : null);
+  const tudoPronto = seisProntos && final.status === 'pronto';
+  const jogarTudo = () => {
+    try { localStorage.removeItem(`${chaveDe(dados)}:final`); } catch { /* ignora */ }
+    pedidoFinal.current = '';
+    setFinal({ status: 'carregando' });
+    for (const o of SETE) if (o.id !== 'compatibilidade') void ler(o.id);
+    if (outra) void ler('compatibilidade', outra);
+  };
+
+  // Pedidos por voz: copiar, jogar de novo, ler um oráculo, ir até ele, mensagem final, comparar
+  const ultimoComando = useRef(0);
+  useEffect(() => {
+    if (!comando || comando.n === ultimoComando.current) return;
+    ultimoComando.current = comando.n;
+    const ir = (id: string) => document.querySelector(`[data-testid="${id === 'mensagem_final' ? 'mensagem-final' : `oraculo-${id}`}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (comando.tipo === 'copiar') {
+      const texto = copiarTudo();
+      void navigator.clipboard?.writeText(texto).then(
+        () => onAviso?.(tudoPronto ? 'Consulta completa copiada. É só colar e enviar.' : 'Copiei o que já saiu; a consulta ainda está sendo lida.'),
+        () => { document.querySelector('[data-testid="copiar-sete"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); onAviso?.('O navegador não deixou copiar pela voz. Toque em "Copiar consulta completa".'); },
+      );
+    } else if (comando.tipo === 'jogar_tudo') jogarTudo();
+    else if (comando.tipo === 'ler' && comando.alvo && comando.alvo !== 'compatibilidade') { void ler(comando.alvo); ir(comando.alvo); }
+    else if (comando.tipo === 'ver' && comando.alvo) ir(comando.alvo);
+    else if (comando.tipo === 'mensagem_final') { ir('mensagem_final'); if (seisProntos) { pedidoFinal.current = chaveDe(dados); void lerFinal(estados); } }
+    else if (comando.tipo === 'comparar' && comando.outra) { setOutra(comando.outra); void ler('compatibilidade', comando.outra); ir('compatibilidade'); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comando?.n]);
+
+  const BotaoCopiarTudo = ({ id }: { id: string }) => (
+    <BotaoCopiar texto={copiarTudo} rotulo={tudoPronto ? 'Copiar consulta completa' : 'Copiar o que já saiu'} testId={id} />
+  );
 
   return (
     <section data-testid="sete-oraculos" className="space-y-4">
-      <div className="rounded-2xl border border-[#d4a937]/40 bg-black/50 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-[#d4a937]">Os 7 oráculos</p>
-          <p className="text-lg font-black text-slate-100">{dados.fullName}</p>
-          <p className="text-xs text-slate-400">{dados.birthDate.split('-').reverse().join('/')}{dados.birthTime ? ` às ${dados.birthTime}` : ' · hora não informada'}</p>
+      <div className="rounded-2xl border border-[#d4a937]/50 bg-black/60 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#d4a937]">Consulta dos 7 oráculos</p>
+            <p className="text-xl font-black text-slate-100">{dados.fullName}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <BotaoCopiarTudo id="copiar-sete" />
+            {onNova && (
+              <button type="button" onClick={onNova} data-testid="sete-nova-consulta"
+                className="inline-flex items-center gap-1 rounded-full bg-[#d4a937] px-3 py-1 text-[11px] font-black text-black cursor-pointer">
+                <Plus className="w-3.5 h-3.5" /> Nova consulta
+              </button>
+            )}
+            <button type="button" onClick={jogarTudo}
+              className="inline-flex items-center gap-1 rounded-full border border-[#d4a937]/50 px-2.5 py-1 text-[11px] font-bold text-[#f5d67a] cursor-pointer hover:bg-[#d4a937]/10">
+              <RefreshCw className="w-3.5 h-3.5" /> Jogar tudo de novo
+            </button>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <BotaoCopiar texto={consultaInteira} rotulo="Copiar tudo" testId="copiar-sete" />
-          <button type="button" onClick={() => { for (const o of SETE) if (o.id !== 'compatibilidade') void ler(o.id); if (outra) void ler('compatibilidade', outra); }}
-            className="inline-flex items-center gap-1 rounded-full border border-[#d4a937]/50 px-2.5 py-1 text-[11px] font-bold text-[#f5d67a] cursor-pointer hover:bg-[#d4a937]/10">
-            <RefreshCw className="w-3.5 h-3.5" /> Jogar tudo de novo
-          </button>
-        </div>
+        <Ficha dados={dados} estados={estados} />
+        {!tudoPronto && <p className="mt-3 text-xs text-slate-400">Os oráculos estão sendo lidos. Quando todos terminarem, a mensagem final do Cigano aparece no fim e a consulta completa fica pronta para copiar.</p>}
       </div>
-
       {SETE.map((o, i) => {
         const e = estados[o.id];
         return (
@@ -184,7 +275,7 @@ export function SeteOraculos({ dados }: { dados: DadosNatais }) {
               </div>
               {e?.oraculo && (
                 <div className="flex gap-1.5 shrink-0 pl-[52px] sm:pl-0">
-                  <BotaoCopiar texto={() => textoParaCopiar(o.titulo, dados.fullName, e)} testId={`copiar-${o.id}`} />
+                  <BotaoCopiar texto={() => textoParaCopiar(o.titulo, e, i + 1)} testId={`copiar-${o.id}`} />
                   <button type="button" aria-label={`Ler ${o.titulo} de novo`} onClick={() => void ler(o.id, o.id === 'compatibilidade' ? outra : undefined)} disabled={e.status === 'carregando'}
                     className="inline-flex items-center gap-1 rounded-full border border-[#d4a937]/50 px-2.5 py-1 text-[11px] font-bold text-[#f5d67a] cursor-pointer disabled:opacity-50">
                     <RefreshCw className="w-3.5 h-3.5" /> {o.id === 'buzios' || o.id === 'odu' || o.id === 'tarot' ? 'Jogar de novo' : 'Ler de novo'}
@@ -227,6 +318,33 @@ export function SeteOraculos({ dados }: { dados: DadosNatais }) {
           </article>
         );
       })}
+
+      <article data-testid="mensagem-final" className="rounded-2xl border-2 border-[#d4a937]/70 bg-gradient-to-b from-[#1c1206]/95 to-black/90 p-4 sm:p-5 shadow-[0_0_50px_-15px_rgba(245,214,122,0.8)]">
+        <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3">
+            <span className="grid place-items-center h-10 w-10 rounded-full border border-[#d4a937] text-[#f5d67a] text-lg font-black shrink-0">✶{'\uFE0E'}</span>
+            <div>
+              <h2 className="text-base sm:text-lg font-black text-[#f5d67a]">Mensagem final do Cigano</h2>
+              <p className="text-xs text-slate-400">Os 7 oráculos numa só história, para {primeiro}</p>
+            </div>
+          </div>
+          {final.status === 'pronto' && (
+            <button type="button" onClick={() => { pedidoFinal.current = chaveDe(dados); void lerFinal(estados); }}
+              className="self-start inline-flex items-center gap-1 rounded-full border border-[#d4a937]/50 px-2.5 py-1 text-[11px] font-bold text-[#f5d67a] cursor-pointer">
+              <RefreshCw className="w-3.5 h-3.5" /> Escrever de novo
+            </button>
+          )}
+        </header>
+        {final.status === 'carregando' && (
+          <p className="flex items-center gap-2 text-sm text-[#f5d67a]">{seisProntos ? <><Loader2 className="w-4 h-4 animate-spin" /> O Cigano está unindo os 7 oráculos…</> : 'Aparece aqui quando os oráculos terminarem.'}</p>
+        )}
+        {final.status === 'pronto' && final.leitura && <div className="text-[15px] leading-relaxed text-slate-100"><TextoComRotulos texto={final.leitura} /></div>}
+        {final.status === 'erro' && (
+          <p className="text-sm text-pink-300">{final.erro || 'A mensagem não veio agora.'} <button type="button" className="underline cursor-pointer" onClick={() => void lerFinal(estados)}>Tentar de novo</button></p>
+        )}
+      </article>
+
+      <div className="flex justify-center pb-2"><BotaoCopiarTudo id="copiar-sete-fim" /></div>
     </section>
   );
 }

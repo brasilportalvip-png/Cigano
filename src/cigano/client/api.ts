@@ -16,7 +16,7 @@ export class CiganoApiError extends Error {
 }
 
 export interface ItemMapa { grupo: string; rotulo: string; valor: string; detalhe?: string; sombra?: string }
-export interface DadosNatais { fullName: string; birthDate: string; birthTime?: string | null }
+export interface DadosNatais { fullName: string; birthDate: string; birthTime?: string | null; birthPlace?: string | null }
 
 export interface ConsultaPublica {
   id: string;
@@ -56,13 +56,16 @@ export const cigano = {
   salvarCarta: (c: { id: string; luz: string; sombra: string; conselho: string; minhaLeitura: string }) => chamar<{ ok: boolean; carta: CartaCigano }>('cartas', { body: c }),
   oraculo: (id: string, dados: DadosNatais, outra?: DadosNatais | null) =>
     chamar<{ oraculo: OraculoPublico; leitura: string | null; erro?: string; model?: string }>('oraculo', { body: { id, dados, outra: outra || undefined } }),
+  apagarConsulta: (id: string) => chamar<{ ok: boolean; nome: string; nascimento: string }>('apagarConsulta', { body: { id } }),
+  mensagemFinal: (dados: DadosNatais, leituras: Array<{ titulo: string; leitura: string }>) =>
+    chamar<{ leitura: string | null; erro?: string; model?: string }>('mensagem', { body: { dados, leituras } }),
 };
 
 export interface FatoOraculo { rotulo: string; valor: string; detalhe?: string }
 export type JogoOraculo =
   | { tipo: 'cartas'; cartas: Array<{ casa: string; id: string; nome: string; imagem?: string }> }
   | { tipo: 'buzios'; conchas: boolean[]; abertos: number; fechados: number; queda: string }
-  | { tipo: 'opele'; nascimento: { nome: string; conta: string; marcas: number[] }; jogo: { nome: string; marcas: number[]; numero: number; desenho: string[] } };
+  | { tipo: 'opele'; jogo: { nome: string; marcas: number[]; numero: number; desenho: string[] } };
 export interface OraculoPublico { id: string; titulo: string; fatos: FatoOraculo[]; jogo: JogoOraculo | null }
 
 /** Lê um fluxo SSE "event:/data:" (puro, testável). */

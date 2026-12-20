@@ -123,7 +123,7 @@ describe('Mapa natal com todos os oráculos', () => {
   it('valida os dados natais', () => {
     expect(limparDadosNatais({ fullName: 'Ana', birthDate: '2099-01-01' })).toBeNull();
     expect(limparDadosNatais({ fullName: 'Ana', birthDate: '1990-02-30' })).toBeNull();
-    expect(limparDadosNatais({ fullName: 'Ana Lima', birthDate: '1990-02-10', birthTime: '25:00' })).toEqual({ fullName: 'Ana Lima', birthDate: '1990-02-10', birthTime: null });
+    expect(limparDadosNatais({ fullName: 'Ana Lima', birthDate: '1990-02-10', birthTime: '25:00' })).toEqual({ fullName: 'Ana Lima', birthDate: '1990-02-10', birthTime: null, birthPlace: null });
   });
 
   it('retrato natal completo (essência, alma, amor e dinheiro, forças, momento, sorte) — e fala como Cigano', () => {
