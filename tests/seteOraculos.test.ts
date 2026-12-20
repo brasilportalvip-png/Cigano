@@ -64,17 +64,18 @@ describe('Os 7 oráculos: dados calculados de verdade, sem inventar', () => {
     expect(o.fatos.some((f) => /nascimento/i.test(f.rotulo))).toBe(false);
     expect(o.base).not.toMatch(/soma dos dígitos|pela data:/);
     expect(o.jogo).toEqual({ tipo: 'opele', jogo: expect.objectContaining({ nome: 'Òdí Méjì' }) });
-    expect(o.livro).toEqual({ tipo: 'ifa', direita: 4, esquerda: 4 });
+    expect(o.livro).toMatchObject({ tipo: 'ifa', direita: 4, esquerda: 4 });
+    expect((o.livro as any).orixas.length).toBeGreaterThan(0);
     const og = oraculoOdu(maria, NOW, seq([0, 0, 0, 0, 1, 1, 1, 1])); // direita Ogbè, esquerda Ọ̀yẹ̀kú
     expect(og.fatos[0].valor).toBe('Ogbè Ọ̀yẹ̀kú');
-    expect(og.livro).toEqual({ tipo: 'ifa', direita: 1, esquerda: 2 });
+    expect(og.livro).toMatchObject({ tipo: 'ifa', direita: 1, esquerda: 2 });
   });
   it('Búzios: 16 conchas jogadas, a queda é o número de abertos', () => {
     const b = oraculoBuzios(maria, NOW, seq([1, 0])); // 8 abertos
     expect((b.jogo as any).abertos).toBe(8);
     expect((b.jogo as any).conchas).toHaveLength(16);
     expect(b.fatos[1].valor).toMatch(/^EJIÒNILÊ/);
-    expect(b.livro).toEqual({ tipo: 'buzios', queda: 8 });
+    expect(b.livro).toMatchObject({ tipo: 'buzios', queda: 8 });
   });
   it('Compatibilidade só com a outra pessoa', () => {
     expect(oraculoCompatibilidade(maria, null, NOW)).toBeNull();
@@ -95,6 +96,7 @@ describe('Os 7 oráculos: dados calculados de verdade, sem inventar', () => {
     expect(promptOraculo('odu', { nowMs: NOW, nomeDono: null })).toMatch(/O ebó do livro:/);
     expect(promptOraculo('odu', { nowMs: NOW, nomeDono: null })).not.toMatch(/odù de nascimento/i);
     expect(promptOraculo('buzios', { nowMs: NOW, nomeDono: null })).toMatch(/O ebó do livro:/);
+    for (const id of ['odu', 'buzios'] as const) expect(promptOraculo(id, { nowMs: NOW, nomeDono: null })).toMatch(/"Saudação:".*exatamente como está/);
   });
 });
 

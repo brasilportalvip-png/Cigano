@@ -197,7 +197,7 @@ export function instrucaoDaEtapa(e: EtapaCigano): string {
   switch (e.tipo) {
     case 'apresentacao':
       return `AGORA: a APRESENTAÇÃO — quem é a pessoa, só pelos dados natais (ainda sem cartas).
-O mapa natal é o "farejador" do destino: mostra o que a pessoa veio viver nesta encarnação e onde a vida dela saiu do caminho. Leia o mapa INTEIRO (signo, numerologia, cabala, odù, búzios, orixás, ciclos) antes de escrever, junte tudo numa leitura só e entregue o RESUMO COMPLETO, já interpretado.
+O mapa natal é o "farejador" do destino: mostra o que a pessoa veio viver nesta encarnação e onde a vida dela saiu do caminho. Leia o mapa INTEIRO (signo, numerologia, cabala, ciclos) antes de escrever. Odù e búzios NÃO saem pela data, só jogando: no mapa natal nunca diga qual é o odù, a queda ou o orixá da pessoa, junte tudo numa leitura só e entregue o RESUMO COMPLETO, já interpretado.
 Não diga nenhum nome técnico: nada de número de caminho, ano pessoal, nome de odù, de queda, de sephirah, de anjo ou de elemento. A pessoa não precisa saber de onde veio — precisa entender a vida dela. Só os orixás podem ser citados pelo nome, em "Sua proteção".
 Escreva como quem já conhece a pessoa, em português simples. Use exatamente estes rótulos, um por parágrafo:
 Quem você é: (jeito de ser, em 2 frases)

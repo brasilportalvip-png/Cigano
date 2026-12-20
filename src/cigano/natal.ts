@@ -103,23 +103,13 @@ export function montarMapaNatal(dados: DadosNatais): MapaNatal {
   const cab = calculateCabala(dados.birthDate);
   const num = c.numerologia || {};
   const it = num.interpretacoes || {};
-  const buz = c.buzios?.buzios?.principal || {};
   const seph = c.cabala?.cabala?.sephirah || {};
 
-  const buz2 = c.buzios?.buzios?.complementar || {};
-  const buzA = c.buzios?.buzios?.alerta || {};
   const pit = num.pitagorica || {};
   const cic = num.ciclos || {};
   const hum = num.analiseHumana || {};
   const fav = num.favoraveis || {};
   const kar = num.karma || {};
-  const vistos = new Set<string>();
-  const orixas = [...(buz.orixas || [])].filter((o: string) => {
-    const k = String(o).normalize('NFD').replace(/[\u0300-\u036f\u1ec0-\u1eff]/g, '').replace(/[^a-z]/gi, '').toLowerCase();
-    if (!k || vistos.has(k)) return false;
-    vistos.add(k);
-    return true;
-  }).slice(0, 6);
   const numero = (rotulo: string, v: any, i?: any): ItemMapa => ({ grupo: 'Alma e caminho', rotulo, valor: n(v), detalhe: i?.luz ? `${i.luz} Missão: ${i.missao}` : undefined, sombra: i?.sombra });
   const ciclo = (v: any, tipo: 'ano' | 'mês' | 'dia' = 'ano') => {
     const k = Number(v);
@@ -143,15 +133,12 @@ export function montarMapaNatal(dados: DadosNatais): MapaNatal {
     { grupo: 'Amor e dinheiro', rotulo: 'No amor', valor: it.alma?.numero ? `alma ${it.alma.numero}` : '—', detalhe: hum.potencialAmoroso },
     { grupo: 'Amor e dinheiro', rotulo: 'No dinheiro', valor: it.expressao?.numero ? `expressão ${it.expressao.numero}` : '—', detalhe: hum.potencialFinanceiro },
     { grupo: 'Amor e dinheiro', rotulo: 'O que sabota', valor: 'autossabotagem', detalhe: hum.autoSabotagem },
-    { grupo: 'Forças espirituais', rotulo: 'Orixás que regem', valor: orixas.length ? orixas.join(', ') : '—', detalhe: 'As forças da queda de nascimento: é com elas que se pode contar.' },
-    { grupo: 'Forças espirituais', rotulo: 'Queda dos búzios', valor: n(pick(buz, 'nome') ? `${buz.queda ? `${buz.queda} — ` : ''}${buz.nome}` : ''), detalhe: [pick(buz, 'significado'), buz.conselho ? `Conselho: ${buz.conselho}` : ''].filter(Boolean).join(' '), sombra: buz.sombra },
-    { grupo: 'Forças espirituais', rotulo: 'Búzios de alerta', valor: n(pick(buzA, 'nome') ? `${buzA.queda ? `${buzA.queda} — ` : ''}${buzA.nome}` : ''), detalhe: buzA.conselho, sombra: buzA.sombra || buz2.sombra },
     { grupo: 'Forças espirituais', rotulo: 'Anjo guardião', valor: n(anjo), detalhe: 'O anjo que guarda o dia do nascimento: a proteção que caminha junto.' },
     { grupo: 'Forças espirituais', rotulo: 'Sephirah', valor: n(pick(seph, 'nome') ? `${seph.nome} (${seph.traducao})` : cab.sephirahName), detalhe: pick(seph, 'luz', 'missao'), sombra: seph.sombra },
     { grupo: 'Momento atual', rotulo: 'Ano pessoal', valor: n(cic.anoPessoal), detalhe: ciclo(cic.anoPessoal) },
     { grupo: 'Momento atual', rotulo: 'Mês pessoal', valor: n(cic.mesPessoal), detalhe: ciclo(cic.mesPessoal, 'mês') },
     { grupo: 'Momento atual', rotulo: 'Dia pessoal (hoje)', valor: n(cic.diaPessoal), detalhe: ciclo(cic.diaPessoal, 'dia') },
-    { grupo: 'Sorte e proteção', rotulo: 'Cor', valor: n(fav.cor), detalhe: buz.cores?.length ? `também: ${buz.cores.join(', ')}` : undefined },
+    { grupo: 'Sorte e proteção', rotulo: 'Cor', valor: n(fav.cor), },
     { grupo: 'Sorte e proteção', rotulo: 'Dia de força', valor: n(fav.dia) },
     { grupo: 'Sorte e proteção', rotulo: 'Número', valor: n(fav.numero) },
     { grupo: 'Sorte e proteção', rotulo: 'Elemento', valor: n(fav.elemento) },
@@ -161,10 +148,9 @@ export function montarMapaNatal(dados: DadosNatais): MapaNatal {
     `DADOS NATAIS: ${dados.fullName} · nascimento ${dados.birthDate}${dados.birthTime ? ` às ${dados.birthTime}` : ' (hora não informada)'}`,
     `ASTROLOGIA: signo ${astro.sunSign}, elemento ${astro.element}, modalidade ${astro.modality}, Lua natal ${astro.lunarPhase} (${astro.lunarPhaseDescription})${astro.hourKnown ? `, regente da hora ${astro.planetaryHourRuler}` : ''}. Conselho cósmico: ${astro.cosmicAdvice}`,
     `CABALA (anjo e sephirah por data): anjo guardião ${cab.guardianAngel?.name} (${cab.guardianAngel?.virtue}), coro ${cab.angelicChoir}, arcanjo ${cab.rulingArchangel}, sephirah ${cab.sephirahName}: ${cab.spiritualGuidance}`,
-    `ORIXÁS QUE REGEM (búzios de nascimento): ${orixas.join(', ') || '—'}`,
     `MOMENTO ATUAL: ano pessoal ${cic.anoPessoal} (${ciclo(cic.anoPessoal)}), mês pessoal ${cic.mesPessoal} (${ciclo(cic.mesPessoal, 'mês')}), dia pessoal ${cic.diaPessoal} (${ciclo(cic.diaPessoal, 'dia')})`,
     `AMOR: ${hum.potencialAmoroso || '—'} · DINHEIRO: ${hum.potencialFinanceiro || '—'} · AUTOSSABOTAGEM: ${hum.autoSabotagem || '—'}`,
-    ...['numerologia', 'astrologia', 'cabala', 'buzios'].map((k) => soOsDados(c[k]?.resumoParaCigano)),
+    ...['numerologia', 'astrologia', 'cabala'].map((k) => soOsDados(c[k]?.resumoParaCigano)),
   ].filter(Boolean).join('\n\n'));
 
   return { dados, itens, resumo: resumo.slice(0, 24000) };

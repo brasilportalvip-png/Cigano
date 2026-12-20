@@ -130,16 +130,14 @@ describe('Mapa natal com todos os oráculos', () => {
     const m = montarMapaNatal(limparDadosNatais(PESSOA)!);
     const grupos = new Set(m.itens.map((i) => i.grupo));
     for (const g of ['Essência', 'Alma e caminho', 'Amor e dinheiro', 'Forças espirituais', 'Momento atual', 'Sorte e proteção']) expect(grupos.has(g as any)).toBe(true);
-    expect(m.itens.length).toBeGreaterThanOrEqual(25);
+    expect(m.itens.length).toBeGreaterThanOrEqual(23);
     expect(m.itens.find((i) => i.rotulo === 'Signo solar')?.valor).toBe('Áries');
     expect(m.itens.every((i) => i.valor && i.valor !== '—')).toBe(true);
-    // orixás regentes, sem repetir o mesmo nome com outro acento
-    const orixas = m.itens.find((i) => i.rotulo === 'Orixás que regem')!.valor.split(', ');
-    expect(orixas.length).toBeGreaterThan(1);
-    expect(orixas.filter((o) => /obatal|obàtál/i.test(o))).toHaveLength(1);
+    // odù e búzios não se tiram pela data: só jogando
+    expect(m.itens.some((i) => /odù|búzios|orixás/i.test(i.rotulo))).toBe(false);
     expect(m.itens.find((i) => i.rotulo === 'Mês pessoal')?.detalhe).toMatch(/^mês de /);
-    expect(m.itens.filter((i) => i.sombra).length).toBeGreaterThan(8);
-    expect(m.resumo).toMatch(/ORIXÁS QUE REGEM/);
+    expect(m.itens.filter((i) => i.sombra).length).toBeGreaterThanOrEqual(8);
+    expect(m.resumo).not.toMatch(/ORIXÁS QUE REGEM|ODÙ|QUEDA/);
     expect(m.resumo).toMatch(/MOMENTO ATUAL: ano pessoal/);
     expect(m.resumo).toMatch(/NUMEROLOGIA/);
     expect(m.resumo).not.toMatch(/padilha|pombo ?gira|rainha das 7/i);
@@ -271,7 +269,8 @@ describe('/api/cigano (só o dono)', () => {
     const r = await call('chat', { body: { etapa: { tipo: 'apresentacao' }, dados: PESSOA, messages: [{ role: 'user', content: '[RETRATO NATAL]' }] } });
     expect(r.status).toBe(200);
     expect(gem.prompts[0]).toMatch(/MAPA NATAL DE MARIA DAS GRAÇAS SOUZA \(ainda sem cartas\)/);
-    expect(gem.prompts[0]).toMatch(/ORIXÁS QUE REGEM/);
+    expect(gem.prompts[0]).toMatch(/CABALA \(anjo e sephirah por data\)/);
+    expect(gem.prompts[0]).not.toMatch(/ORIXÁS QUE REGEM/);
     expect((await call('chat', { body: { etapa: { tipo: 'apresentacao' }, dados: { fullName: '' }, messages: [{ role: 'user', content: 'x' }] } })).status).toBe(400);
   });
 
