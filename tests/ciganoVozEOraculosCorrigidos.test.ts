@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildNumerologiaSuprema } from '../src/oraculos/numerologia-suprema.js';
 import buildCabalaSuprema from '../src/oraculos/cabala-suprema.js';
-import { ANJOS_72, anjoDoNascimento, calculateCabala } from '../src/oraculos/cabalaEngine.js';
+import { calculateCabala } from '../src/oraculos/cabalaEngine.js';
 import { promptDoCigano, sanitizarAcoes } from '../src/cigano/persona.js';
 import { detectarIntencao } from '../src/cigano/intents.js';
 import { buildFrocSpeechPrompt } from '../serverlib/services/ciganoSpeech.js';
@@ -18,26 +18,18 @@ describe('Oráculos — cálculos corrigidos', () => {
     expect(n.resumoParaCigano).toContain('Desafios: 6, 4, 2, 2');
   });
 
-  it('os 72 anjos cobrem todos os dias do ano, sem buraco e sem repetição', () => {
-    const chave = (m: number, d: number) => m * 100 + d;
-    for (let m = 1; m <= 12; m += 1) {
-      for (let d = 1; d <= new Date(2024, m, 0).getDate(); d += 1) {
-        const x = chave(m, d);
-        const hits = ANJOS_72.filter((a) => {
-          const i = chave(a.start[0], a.start[1]);
-          const f = chave(a.end[0], a.end[1]);
-          return i <= f ? x >= i && x <= f : x >= i || x <= f;
-        });
-        expect(hits.length, `${d}/${m}`).toBe(1);
-      }
-    }
-    expect(ANJOS_72).toHaveLength(72);
+  it('os 72 anjos aparecem todos ao longo do ano, 5 graus do Sol cada um', () => {
+    const vistos = new Set<number>();
+    for (let d = Date.UTC(1985, 0, 1); d < Date.UTC(1986, 0, 1); d += 86_400_000) vistos.add(calculateCabala(new Date(d).toISOString().slice(0, 10)).guardianAngel.number);
+    expect(vistos.size).toBe(72);
   });
 
+  // Datas da tabela do livro (Parte XII, "Os 72 anjos"), inclusive as que a tabela antiga do site errava.
   it.each([
-    [27, 3, 'Jeliel'], [21, 3, 'Vehuiah'], [1, 1, 'Nemamiah'], [29, 2, 'Habuhiah'], [20, 3, 'Mumiah'], [19, 10, 'Mikael'],
-  ])('anjo de %i/%i é %s', (dia, mes, anjo) => {
-    expect(anjoDoNascimento(dia, mes).name).toBe(anjo);
+    ['1985-02-24', 68, 'Habuhiah'], ['1985-03-27', 2, 'Jeliel'], ['1985-03-22', 1, 'Vehuiah'], ['1985-01-02', 57, 'Nemamiah'], ['1985-03-19', 72, 'Mumiah'],
+    ['1985-10-18', 42, 'Mikael'], ['1985-04-20', 7, 'Achaiah'], ['1985-09-23', 37, 'Aniel'], ['1985-05-13', 11, 'Laoviah'], ['1985-06-13', 17, 'Lauviah'],
+  ])('%s é do anjo %i, %s', (data, numero, nome) => {
+    expect(calculateCabala(data).guardianAngel).toMatchObject({ number: numero, name: nome });
   });
 
   it('a cabala da consulta usa o mesmo anjo do mapa natal e não muda com a pergunta', () => {

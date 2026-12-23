@@ -19,11 +19,16 @@ const SORTEIAM = new Set<string>(['tarot', 'odu', 'buzios', ...NOVOS_ORACULOS.fi
 
 const chaveDe = (d: DadosNatais) => `cigano7:${d.fullName}|${d.birthDate}|${d.birthTime || ''}`;
 
+export const anjoAntigo = (e: Record<string, Estado>) => Boolean(e?.cabala?.oraculo && !e.cabala.oraculo.fatos.some((f) => f.rotulo === 'Anjo guardião' && f.detalhe?.includes('°')));
+
 function guardado(d: DadosNatais): Record<string, Estado> {
   try {
     const raw = localStorage.getItem(chaveDe(d));
     const v = raw ? JSON.parse(raw) : null;
-    return v && Date.now() - v.em < 7 * 86_400_000 ? v.estados : {};
+    if (!v || Date.now() - v.em >= 7 * 86_400_000) return {};
+    // Leitura guardada com o anjo da tabela antiga (sem o grau do Sol): lê de novo pelo livro.
+    if (anjoAntigo(v.estados)) { const { cabala: _c, anjos: _a, ...resto } = v.estados; return resto; }
+    return v.estados;
   } catch {
     return {};
   }
@@ -125,7 +130,7 @@ function Ficha({ dados, estados }: { dados: DadosNatais; estados: Record<string,
     ['Sol', fato('astrologia', 'Sol')],
     ['Lua', fato('astrologia', 'Lua')],
     ['Ascendente', fato('astrologia', 'Ascendente')],
-    ['Caminho de vida', fato('numerologia', 'Caminho de vida')],
+    ['Caminho de vida', fato('numerologia', 'Destino (caminho de vida)') || fato('numerologia', 'Caminho de vida')],
     ['Anjo guardião', fato('cabala', 'Anjo guardião')],
   ];
   return (
@@ -239,7 +244,8 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
     setOutra(null);
     setPergunta('');
     let fin: string | null = null;
-    try { fin = localStorage.getItem(`${chaveDe(dados)}:final`); } catch { /* sem armazenamento */ }
+    // A mensagem final também citava o anjo antigo: sem a Cabala guardada, ela é escrita de novo.
+    try { fin = salvos.cabala ? localStorage.getItem(`${chaveDe(dados)}:final`) : null; } catch { /* sem armazenamento */ }
     setFinal(fin ? { status: 'pronto', leitura: fin } : { status: 'carregando' });
     for (const o of SETE) if (o.id !== 'compatibilidade' && !salvos[o.id]) void ler(o.id);
   }, [dados.fullName, dados.birthDate, dados.birthTime, dados.birthPlace, ler]);

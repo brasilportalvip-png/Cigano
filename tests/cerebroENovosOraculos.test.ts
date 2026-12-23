@@ -19,7 +19,7 @@ import cigano from '../api/cigano.js';
 import rag from '../api/rag.js';
 import { NOVOS_ORACULOS, TODOS_ORACULOS, consultaCompleta } from '../src/cigano/copiaConsulta.js';
 import { sanitizarAcoes } from '../src/cigano/persona.js';
-import { comOrixasDoLivro, perguntasDoOraculo } from '../serverlib/services/livroDoCigano.js';
+import { comOrixasDoLivro, coresDoLivro, forcasDoLivro, perguntasDoOraculo } from '../serverlib/services/livroDoCigano.js';
 import { prepararNovo } from '../src/cigano/novosOraculos.js';
 
 const PESSOA = { fullName: 'Maria das Graças Souza', birthDate: '1979-03-21', birthTime: '06:15' };
@@ -116,5 +116,20 @@ describe('Nada responde sem o livro', () => {
     const n = comOrixasDoLivro(p, `1. "• Abertos: ${a}. Orixás: Orixá Um. • Fala"\n2. "• Abertos: ${b}. Orixás: ${a === b ? 'Orixá Um' : 'Orixá Dois'}. • Fala"`);
     expect(n.fatos[0].detalhe).toContain('Orixá Um');
     expect(n.base).toContain(`Orixás: ${a === b ? 'Orixá Um' : 'Orixá Dois'}`);
+  });
+});
+
+describe('A tela mostra o que o livro diz', () => {
+  it('forças do odù e cores da queda saem do trecho do livro', () => {
+    expect(forcasDoLivro('7. [x]: "Folhas: y. Orixás e forças: Elegbara (Èṣù Mowani), Olókun, Olofin."')).toBe('Elegbara (Èṣù Mowani), Olókun, Olofin');
+    expect(coresDoLivro('• As suas cores são o preto ou a mistura de qualquer cor. • É')).toBe('o preto ou a mistura de qualquer cor');
+    expect(coresDoLivro('• A sua cor é o branco, e às vezes aceita o azul.')).toBe('o branco, e às vezes aceita o azul');
+  });
+  it('o anjo é o mesmo na Cabala e nos 72 Anjos, com a hora do nascimento', async () => {
+    const ana = { fullName: 'Ana Teste', birthDate: '1985-02-24', birthTime: '01:30' };
+    const a = await chamar(cigano, { op: 'oraculo' }, { id: 'cabala', dados: ana });
+    const b = await chamar(cigano, { op: 'oraculo' }, { id: 'anjos', dados: ana });
+    expect(a.data.oraculo.fatos[0].valor).toBe('Habuhiah (nº 68 dos 72)');
+    expect(b.data.oraculo.fatos[0].valor).toBe('Habuhiah (nº 68)');
   });
 });

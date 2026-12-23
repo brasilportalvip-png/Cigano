@@ -157,17 +157,18 @@ export function oraculoNumerologia(dados: DadosNatais, nowMs: number): PreparoOr
   const c: any = buildConsultaSuprema({ fullName: dados.fullName, birthDate: dados.birthDate, birthTime: dados.birthTime || null, question: '' } as any);
   const n = c.numerologia || {};
   const p = n.pitagorica || {}, it = n.interpretacoes || {}, cic = n.ciclos || {}, pin = n.pinaculos || {}, des = n.desafios || {};
-  const kar = n.karma || {}, cab = n.cabalistico || {}, hum = n.analiseHumana || {}, fav = n.favoraveis || {};
+  const kar = n.karma || {};
   const caminho1 = (() => { let x = Number(p.caminhoVida) || 0; while (x > 9) x = String(x).split('').map(Number).reduce((a, b) => a + b, 0); return x; })();
   const fimPrimeiro = 36 - caminho1;
+  const diaReduzido = (() => { let x = Number(dados.birthDate.slice(8, 10)); while (x > 9 && x !== 11 && x !== 22) x = String(x).split('').map(Number).reduce((a, b) => a + b, 0); return x; })();
   const interp = (k: string) => (it[k] ? `luz: ${it[k].luz} | sombra: ${it[k].sombra} | missão: ${it[k].missao}` : '');
   const fatos: Fato[] = [
-    { rotulo: 'Caminho de vida', valor: nn(p.caminhoVida), detalhe: it.caminhoVida?.luz },
+    { rotulo: 'Destino (caminho de vida)', valor: nn(p.caminhoVida), detalhe: it.caminhoVida?.luz },
     { rotulo: 'Expressão', valor: nn(p.expressao), detalhe: it.expressao?.luz },
     { rotulo: 'Alma', valor: nn(p.alma), detalhe: it.alma?.luz },
     { rotulo: 'Personalidade', valor: nn(p.personalidade), detalhe: it.personalidade?.luz },
-    { rotulo: 'Destino', valor: nn(p.destino) },
-    { rotulo: 'Maturidade', valor: nn(p.maturidade) },
+    { rotulo: 'Dia de nascimento', valor: String(diaReduzido), detalhe: 'um talento particular' },
+    { rotulo: 'Maturidade', valor: nn(p.maturidade), detalhe: 'o que se desenvolve depois dos 40 anos' },
     { rotulo: 'Ano pessoal', valor: nn(cic.anoPessoal), detalhe: ANO_PESSOAL[Number(cic.anoPessoal)] },
     { rotulo: 'Lições kármicas', valor: (kar.licoesKarmicas || []).join(', ') || 'nenhuma' },
     { rotulo: 'Dívidas kármicas', valor: (kar.dividasKarmicas || []).join(', ') || 'nenhuma' },
@@ -177,31 +178,28 @@ export function oraculoNumerologia(dados: DadosNatais, nowMs: number): PreparoOr
   const base = [
     cabecalho(dados, nowMs),
     'NUMEROLOGIA PITAGÓRICA (calculada do nome completo e da data):',
-    `Caminho de vida ${p.caminhoVida} — ${interp('caminhoVida')}`,
+    `Destino (caminho de vida) ${p.caminhoVida} — ${interp('caminhoVida')}`,
     `Expressão ${p.expressao} — ${interp('expressao')}`,
     `Alma (motivação) ${p.alma} — ${interp('alma')}`,
     `Personalidade ${p.personalidade} — ${interp('personalidade')}`,
-    `Destino ${p.destino} — ${interp('destino')}`,
-    `Maturidade ${p.maturidade}`,
+    `Dia de nascimento ${diaReduzido} — um talento particular`,
+    `Maturidade ${p.maturidade} (destino + expressão: o que se desenvolve depois dos 40 anos) — ${interp('destino')}`,
     `Ciclos: ano pessoal ${cic.anoPessoal} (${ANO_PESSOAL[Number(cic.anoPessoal)] || ''}), mês pessoal ${cic.mesPessoal}, dia pessoal ${cic.diaPessoal}`,
     `Pináculos (fases da vida): 1º ${pin.primeiro} (do nascimento até ${fimPrimeiro} anos), 2º ${pin.segundo} (${fimPrimeiro + 1}–${fimPrimeiro + 9}), 3º ${pin.terceiro} (${fimPrimeiro + 10}–${fimPrimeiro + 18}), 4º ${pin.quarto} (de ${fimPrimeiro + 19} em diante). Idade atual: ${idade(dados.birthDate, nowMs)} anos.`,
     `Desafios nas mesmas fases: ${des.primeiro}, ${des.segundo}, ${des.terceiro}, ${des.quarto}`,
     `Lições kármicas (números que faltam no nome): ${(kar.licoesKarmicas || []).join(', ') || 'nenhuma'} · Dívidas kármicas: ${(kar.dividasKarmicas || []).join(', ') || 'nenhuma'}`,
-    `Cabalístico: número oculto ${cab.numeroOculto}, missão espiritual ${cab.missaoEspiritual}, tendência oculta ${cab.tendenciaOculta}, força espiritual ${cab.forcaEspiritual}`,
-    `Leitura humana: amor — ${hum.potencialAmoroso || '—'}; dinheiro — ${hum.potencialFinanceiro || '—'}; autossabotagem — ${hum.autoSabotagem || '—'}`,
-    `Favoráveis: cor ${fav.cor}, dia ${fav.dia}, número ${fav.numero}, elemento ${fav.elemento}`,
   ].join('\n');
   return { id: 'numerologia', titulo: 'Numerologia', fatos, base };
 }
 
 // ---------------------------------------------------------------------------------------------- Cabala
 export function oraculoCabala(dados: DadosNatais, nowMs: number): PreparoOraculo {
-  const cab: any = calculateCabala(dados.birthDate);
+  const cab: any = calculateCabala(dados.birthDate, dados.birthTime);
   const c: any = buildConsultaSuprema({ fullName: dados.fullName, birthDate: dados.birthDate, birthTime: dados.birthTime || null, question: '' } as any);
   const seph = c.cabala?.cabala?.sephirah || {};
   const anjo = cab.guardianAngel || {};
   const fatos: Fato[] = [
-    { rotulo: 'Anjo guardião', valor: `${nn(anjo.name)} (nº ${nn(anjo.number)} dos 72)`, detalhe: anjo.period ? `período ${anjo.period}` : undefined },
+    { rotulo: 'Anjo guardião', valor: `${nn(anjo.name)} (nº ${nn(anjo.number)} dos 72)`, detalhe: `${anjo.degrees} · ${anjo.period}` },
     { rotulo: 'Coro angelical', valor: nn(anjo.choir || cab.angelicChoir) },
     { rotulo: 'Arcanjo do coro', valor: nn(anjo.archangel) },
     { rotulo: 'Sephirah', valor: seph.nome ? `${seph.nome} (${seph.traducao})` : nn(cab.sephirahName), detalhe: seph.luz },
@@ -210,8 +208,8 @@ export function oraculoCabala(dados: DadosNatais, nowMs: number): PreparoOraculo
   ];
   const base = [
     cabecalho(dados, nowMs),
-    'CABALA (anjo pelo período do nascimento, entre os 72 anjos do Shem HaMephorash; sephirah pela data):',
-    `Anjo guardião: ${anjo.name}, número ${anjo.number} dos 72, coro dos ${anjo.choir}, arcanjo ${anjo.archangel}, período ${anjo.period}`,
+    'CABALA (anjo pelo grau do Sol no nascimento, entre os 72 anjos do Shem HaMephorash; sephirah pela data):',
+    `Anjo guardião: ${anjo.name}, número ${anjo.number} dos 72, coro dos ${anjo.choir}, arcanjo ${anjo.archangel}, faixa ${anjo.degrees}, período ${anjo.period}`,
     `Sephirah: ${seph.nome || cab.sephirahName} (${seph.traducao || ''}) — luz: ${seph.luz || ''} | sombra: ${seph.sombra || ''} | missão: ${seph.missao || ''}`,
     `Arcanjo regente da sephirah: ${cab.rulingArchangel} · atributo divino: ${cab.divineAttribute}`,
     `Correção espiritual: ${c.cabala?.cabala?.correcaoEspiritual || '—'}`,
@@ -309,7 +307,7 @@ const ESTRUTURA: Record<OraculoId, string> = {
   tarot: 'Leia CASA POR CASA, na ordem, um bloco para cada uma das 7 casas, com o nome da casa como título (ex.: "Quem é agora:"). Em cada casa: o que a carta mostra na vida real da pessoa, o que ela vive sem contar a ninguém e o que a carta pede. Depois: "O recado das cartas:" (o que as cartas repetem e o que estava escrito para este momento) e "Despertar:" (o chamado para mudar, com um passo prático).',
   astrologia: 'Blocos com estes títulos: "O céu do seu nascimento:" (o que o céu daquele dia escreveu para a vida da pessoa)' + ', "Essência:" (Sol), "Emoções:" (Lua; sem hora, explique os signos possíveis), "Ascendente:" (só se foi calculado: como a pessoa chega e o que os outros veem), "Mente e palavra:" (Mercúrio), "Amor:" (Vênus e a casa 7 se houver), "Desejo e coragem:" (Marte), "Sorte e provas:" (Júpiter e Saturno: onde a vida ajuda e onde cobra; o retorno de Saturno por volta dos 29 anos e dos 58 anos, se a idade passou por ele), "Sua história:" (as fases da vida até hoje pelos ciclos dos planetas: infância, juventude, idade atual), "Momento atual:" (o céu de hoje sobre o mapa) e "Despertar:".',
   numerologia: 'Blocos com estes títulos: "Seu número de destino:" (o caminho de vida e o que a alma veio aprender), "Talento:" (expressão), "Desejo da alma:", "Como os outros veem:" (personalidade), "Sua história:" (os pináculos e desafios fase por fase, do nascimento até a idade atual, explicando o que cada fase trouxe e por que), "Karma:" (lições e dívidas: o que se repete na vida e por quê), "Onde errou e onde vai acertar:", "Este ano:" (ano, mês e dia pessoal) e "Despertar:".',
-  cabala: 'Blocos com estes títulos: "Seu anjo guardião:" (quem é, o dom e a proteção que esse anjo dá pela tradição dos 72 anjos), "Coro e arcanjo:", "Sua esfera na Árvore da Vida:" (a sephirah: luz e sombra na vida da pessoa), "O que estava escrito:" (a missão da alma antes de nascer), "Por que as coisas acontecem:" (o aprendizado por trás das dores), "Como chamar o anjo:" (dia, vela, cor, oração simples; cite o salmo tradicional do anjo SÓ se tiver certeza) e "Despertar:".',
+  cabala: 'Blocos com estes títulos: "Seu anjo guardião:" (quem é, o dom e a proteção que esse anjo dá pela tradição dos 72 anjos), "Coro e arcanjo:", "Sua esfera na Árvore da Vida:" (a sephirah: luz e sombra na vida da pessoa), "O que estava escrito:" (a missão da alma antes de nascer), "Por que as coisas acontecem:" (o aprendizado por trás das dores), "Como chamar o anjo:" (a oração ao anjo da guarda que vier no trecho do livro, com a orientação que ele dá; sem inventar oração, vela, cor, dia nem salmo) e "Despertar:".',
   odu: 'Blocos com estes títulos: "O opelê de agora:" (o odù que caiu agora, o nome dele na tradição e o recado para o momento; deixe claro que o odù se conhece jogando, não pela data), "O que estava escrito:" (na tradição de Ifá, Orí escolhe o destino antes de nascer: o que este odù revela disso para esta pessoa), "As duas pernas:" (como as duas forças se juntam; se for Méjì, a força dobrada), "O que o odù conta:" (os ensinamentos e as histórias do livro deste odù, contados com as suas palavras e ligados à vida da pessoa), "Orixás e forças:", "Caminhos abertos:", "Caminhos fechados:" (os perigos e o que evitar), "O ebó do livro:" (só se o trecho do livro trouxer ebó: diga o que o livro indica e que deve ser feito por babalawo de confiança; se não trouxer, não escreva este bloco) e "Despertar:". Comece com o bloco "Saudação:" se vier a reza (REZA) do odù no trecho do livro ou um oríkì: copie em iorubá, exatamente como está, de 2 a 4 linhas, e diga em português o que significam; sem reza nem oríkì nos dados, não escreva este bloco. Não invente ẹsẹ (versos), itàn (histórias), ebó nem nomes de odù: use só o que veio nos dados e no trecho do livro.',
   buzios: 'Blocos com estes títulos: "A queda:" (quantos abertos e o que a queda significa), "Quem fala:" (os orixás da queda), "O recado:" (o que a queda diz da vida agora, pelo livro), "Luz:", "Sombra:", "Com quem pode contar:" (o tipo de pessoa e de força espiritual que ajuda, pelo que a queda mostra), "Cores e proteção:", "O ebó do livro:" (só se o trecho do livro trouxer ebó, banho ou oferenda: diga o que o livro indica e que deve ser feito pelo pai ou mãe de santo de confiança; se não trouxer, não escreva este bloco) e "Despertar:". Comece com o bloco "Saudação:" se vier a saudação da queda no trecho do livro ou um oríkì do orixá: copie exatamente como está, de 2 a 4 linhas, e diga em português o que significam; sem saudação nem oríkì nos dados, não escreva este bloco. Não invente saudação, oríkì, ebó, banho nem trabalho: use só o que veio no trecho do livro.',
   compatibilidade: 'Blocos com estes títulos: "Atração:" (Vênus e Marte), "Emoções:" (as Luas), "Essência:" (os Sóis), "Encontros entre os mapas:" (os aspectos entre eles), "Números do casal:", "Cabala do casal:" (a sefirá e o anjo de cada um), "Pontos fortes:", "Pontos de atrito:", "O que estava escrito:" (o aprendizado que um veio trazer ao outro) e "Despertar:" (realista: diga se combina, o que precisa para dar certo e o que pode destruir).',
@@ -317,6 +315,7 @@ const ESTRUTURA: Record<OraculoId, string> = {
 
 const REGRAS = `REGRAS DE OURO
 - Use SOMENTE os dados calculados que vêm abaixo e os trechos dos livros, quando vierem. O sentido é o dos TRECHOS DOS LIVROS DA CASA: se o significado pronto discordar do livro, vale o livro. Traga para a leitura o que o livro ensina, com as suas palavras. Nunca invente signo, grau, casa, número, carta, anjo, odù, queda, orixá ou ebó. Se faltar um dado (hora, cidade), diga com naturalidade o que ele mostraria.
+- Reza, oração, vela, banho, oferenda, cor e qualquer ritual: só o que estiver escrito nos trechos do livro. Se o livro não trouxer, o passo prático é de atitude (uma conversa, uma decisão, um hábito), nunca um ritual criado por você.
 - Fale DIRETAMENTE com a pessoa, de "você", chamando pelo primeiro nome de vez em quando. Esta leitura será enviada a ela.
 - Português do Brasil muito fácil: frases curtas, palavras do dia a dia. Quando usar um termo da tradição (odù, sephirah, Méjì, ascendente), explique em poucas palavras na mesma frase. Quem nunca estudou entende; quem estuda reconhece a tradição.
 - PROFUNDO e PESSOAL: fale da vida real (infância, família, amor, dinheiro, trabalho, amizades, fé), do que ela provavelmente viveu, sente e esconde. Nada de frase genérica que serviria para qualquer um.

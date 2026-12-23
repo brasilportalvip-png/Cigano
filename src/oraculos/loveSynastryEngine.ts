@@ -138,11 +138,11 @@ export function calculateLoveSynastry(params: {
 
   // 1. Calculate individual spiritual maps (strictly optional hour)
   const num1 = calculateNumerology(name1, dateNorm1.isoDate);
-  const cab1 = calculateCabala(dateNorm1.isoDate);
+  const cab1 = calculateCabala(dateNorm1.isoDate, birthTime1);
   const ast1 = calculateAstrology(dateNorm1.isoDate, birthTime1 || null);
 
   const num2 = calculateNumerology(name2, dateNorm2.isoDate);
-  const cab2 = calculateCabala(dateNorm2.isoDate);
+  const cab2 = calculateCabala(dateNorm2.isoDate, birthTime2);
   const ast2 = calculateAstrology(dateNorm2.isoDate, birthTime2 || null);
 
   const person1: PersonSpiritualProfileData = {

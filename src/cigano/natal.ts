@@ -100,7 +100,7 @@ const pick = (o: any, ...keys: string[]) => keys.map((k) => o?.[k]).find((v) => 
 export function montarMapaNatal(dados: DadosNatais): MapaNatal {
   const c: any = buildConsultaSuprema({ fullName: dados.fullName, birthDate: dados.birthDate, birthTime: dados.birthTime || null, question: '' });
   const astro = calculateAstrology(dados.birthDate, dados.birthTime || null);
-  const cab = calculateCabala(dados.birthDate);
+  const cab = calculateCabala(dados.birthDate, dados.birthTime);
   const num = c.numerologia || {};
   const it = num.interpretacoes || {};
   const seph = c.cabala?.cabala?.sephirah || {};
@@ -116,24 +116,24 @@ export function montarMapaNatal(dados: DadosNatais): MapaNatal {
     const t = ANO_PESSOAL[k] || (k ? interpretarNumero(k).luz : '');
     return tipo === 'ano' ? t : t.replace(/^ano/, tipo);
   };
-  const anjo = typeof c.cabala?.cabala?.anjoGuardiao === 'string' ? c.cabala.cabala.anjoGuardiao.split(/[\n—:]/)[0].trim() : cab.guardianAngel?.name;
+  const anjo = cab.guardianAngel?.name;
 
   const itens: ItemMapa[] = [
     { grupo: 'Essência', rotulo: 'Signo solar', valor: n(astro.sunSign), detalhe: `${astro.element} · ${astro.modality}. ${ELEMENTO[String(astro.element)] || ''}`.trim() },
     { grupo: 'Essência', rotulo: 'Lua do nascimento', valor: n(astro.lunarPhase), detalhe: astro.lunarPhaseDescription },
     { grupo: 'Essência', rotulo: 'Regente da hora', valor: astro.hourKnown ? n(astro.planetaryHourRuler) : 'hora não informada', detalhe: astro.hourKnown ? 'O planeta que governava a hora em que nasceu: marca o jeito de agir.' : undefined },
     { grupo: 'Essência', rotulo: 'Personalidade', valor: n(pit.personalidade), detalhe: it.personalidade?.luz, sombra: it.personalidade?.sombra },
-    numero('Caminho de vida', pit.caminhoVida, it.caminhoVida),
+    numero('Destino (caminho de vida)', pit.caminhoVida, it.caminhoVida),
     numero('Expressão (talento)', pit.expressao, it.expressao),
     numero('Alma (o que deseja por dentro)', pit.alma, it.alma),
-    numero('Destino', pit.destino, it.destino),
+    numero('Maturidade', pit.maturidade, it.destino),
     numero('Missão espiritual', c.numerologia?.cabalistico?.missaoEspiritual, it.missaoEspiritual),
     numero('Tendência oculta', c.numerologia?.cabalistico?.tendenciaOculta, it.tendenciaOculta),
     { grupo: 'Alma e caminho', rotulo: 'Lições kármicas', valor: (kar.licoesKarmicas || []).length ? kar.licoesKarmicas.join(', ') : 'nenhuma', detalhe: (kar.licoesKarmicas || []).length ? 'Números que faltam no nome: o que esta vida veio ensinar.' : 'O nome traz todas as vibrações.' },
     { grupo: 'Amor e dinheiro', rotulo: 'No amor', valor: it.alma?.numero ? `alma ${it.alma.numero}` : '—', detalhe: hum.potencialAmoroso },
     { grupo: 'Amor e dinheiro', rotulo: 'No dinheiro', valor: it.expressao?.numero ? `expressão ${it.expressao.numero}` : '—', detalhe: hum.potencialFinanceiro },
     { grupo: 'Amor e dinheiro', rotulo: 'O que sabota', valor: 'autossabotagem', detalhe: hum.autoSabotagem },
-    { grupo: 'Forças espirituais', rotulo: 'Anjo guardião', valor: n(anjo), detalhe: 'O anjo que guarda o dia do nascimento: a proteção que caminha junto.' },
+    { grupo: 'Forças espirituais', rotulo: 'Anjo guardião', valor: n(anjo), detalhe: 'O anjo da faixa do Sol no nascimento: a proteção que caminha junto.' },
     { grupo: 'Forças espirituais', rotulo: 'Sephirah', valor: n(pick(seph, 'nome') ? `${seph.nome} (${seph.traducao})` : cab.sephirahName), detalhe: pick(seph, 'luz', 'missao'), sombra: seph.sombra },
     { grupo: 'Momento atual', rotulo: 'Ano pessoal', valor: n(cic.anoPessoal), detalhe: ciclo(cic.anoPessoal) },
     { grupo: 'Momento atual', rotulo: 'Mês pessoal', valor: n(cic.mesPessoal), detalhe: ciclo(cic.mesPessoal, 'mês') },
@@ -147,7 +147,7 @@ export function montarMapaNatal(dados: DadosNatais): MapaNatal {
   const resumo = vozDoCigano([
     `DADOS NATAIS: ${dados.fullName} · nascimento ${dados.birthDate}${dados.birthTime ? ` às ${dados.birthTime}` : ' (hora não informada)'}`,
     `ASTROLOGIA: signo ${astro.sunSign}, elemento ${astro.element}, modalidade ${astro.modality}, Lua natal ${astro.lunarPhase} (${astro.lunarPhaseDescription})${astro.hourKnown ? `, regente da hora ${astro.planetaryHourRuler}` : ''}. Conselho cósmico: ${astro.cosmicAdvice}`,
-    `CABALA (anjo e sephirah por data): anjo guardião ${cab.guardianAngel?.name} (${cab.guardianAngel?.virtue}), coro ${cab.angelicChoir}, arcanjo ${cab.rulingArchangel}, sephirah ${cab.sephirahName}: ${cab.spiritualGuidance}`,
+    `CABALA (anjo e sephirah por data): anjo guardião ${cab.guardianAngel?.name} (nº ${cab.guardianAngel?.number}, ${cab.guardianAngel?.degrees}), coro ${cab.angelicChoir}, arcanjo ${cab.rulingArchangel}, sephirah ${cab.sephirahName}: ${cab.spiritualGuidance}`,
     `MOMENTO ATUAL: ano pessoal ${cic.anoPessoal} (${ciclo(cic.anoPessoal)}), mês pessoal ${cic.mesPessoal} (${ciclo(cic.mesPessoal, 'mês')}), dia pessoal ${cic.diaPessoal} (${ciclo(cic.diaPessoal, 'dia')})`,
     `AMOR: ${hum.potencialAmoroso || '—'} · DINHEIRO: ${hum.potencialFinanceiro || '—'} · AUTOSSABOTAGEM: ${hum.autoSabotagem || '—'}`,
     ...['numerologia', 'astrologia', 'cabala'].map((k) => soOsDados(c[k]?.resumoParaCigano)),

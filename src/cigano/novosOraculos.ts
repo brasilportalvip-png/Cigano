@@ -2,12 +2,11 @@
  * Os 9 oráculos do livro, além dos 7 da consulta (só do servidor). Cada um joga ou calcula de verdade
  * e devolve os fatos, o que aparece na tela e a base que a leitura usa. Nada é inventado depois.
  */
-import { drawAngel, angelByNumber } from '../oraculos/angelsEngine.js';
+import { drawAngel, guardianAngel } from '../oraculos/angelsEngine.js';
 import { drawBaralhoCigano } from '../oraculos/baralhoCiganoEngine.js';
 import { drawBaralhoTradicional } from '../oraculos/baralhoTradicionalEngine.js';
 import { MERINDILOGUN_ODUS } from '../oraculos/buziosEngine.js';
 import { QUEDAS_BUZIOS } from '../oraculos/buzios-supremo.js';
-import { calculateCabala } from '../oraculos/cabalaEngine.js';
 import { rollThreeDice } from '../oraculos/dadosEngine.js';
 import { drawDaimon } from '../oraculos/daimonsEngine.js';
 import { drawHebrewLetters } from '../oraculos/hebrewLettersEngine.js';
@@ -78,8 +77,7 @@ export function prepararNovo(id: NovoOraculoId, dados: DadosNatais, nowMs: numbe
     }
     case 'anjos': {
       // O anjo do nascimento é o mesmo que aparece na Cabala desta consulta.
-      const g = calculateCabala(dados.birthDate).guardianAngel;
-      const guardiao = { ...angelByNumber(g.number), name: g.name, period: g.period };
+      const guardiao = guardianAngel(dados.birthDate, dados.birthTime);
       const mensageiro = drawAngel();
       return pronto([
         { rotulo: 'Anjo do nascimento', valor: `${guardiao.name} (nº ${guardiao.number})`, detalhe: guardiao.period },

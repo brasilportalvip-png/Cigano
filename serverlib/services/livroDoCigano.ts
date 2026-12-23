@@ -55,9 +55,12 @@ export function perguntasDoMapa(d: DadosNatais, partes: Array<'astrologia' | 'nu
     if (m.casas) lista.push(noSigno('Ascendente', signoDe(m.casas.ascendente).signo));
   }
   if (partes.includes('numerologia')) lista.push(...oracleBookQuestions({ numerology: calculateNumerology(d.fullName, d.birthDate) } as unknown as OracleRawResult, ''));
-  if (partes.includes('cabala')) lista.push(...oracleBookQuestions({ cabala: calculateCabala(d.birthDate) } as unknown as OracleRawResult, ''));
+  if (partes.includes('cabala')) lista.push(...oracleBookQuestions({ cabala: calculateCabala(d.birthDate, d.birthTime) } as unknown as OracleRawResult, ''));
   return lista;
 }
+
+/** Um capítulo do livro, na ordem em que está escrito. */
+const capitulo = (query: string, chapter: RegExp, take: number): BookQuestion => ({ query, wholeSection: { chapter, start: /./ }, take });
 
 /** Os dois mapas inteiros: signos, Lua, números, sefirá e anjo de cada um. */
 export function perguntasDoCasal(a: DadosNatais, b: DadosNatais | null): BookQuestion[] {
@@ -71,13 +74,35 @@ export function perguntasDoOraculo(p: PreparoOraculo, dados: DadosNatais, outra:
   // A pergunta só entra na busca quando fica presa ao odù; solta, ela traz trechos de outros assuntos.
   if (p.raw) return oracleBookQuestions(p.raw, p.raw.buzios ? pergunta : '');
   switch (p.id) {
-    case 'astrologia':
+    case 'astrologia': {
+      const m = mapaAstral(dados.birthDate, dados.birthTime, acharCidade(dados.birthPlace));
+      const signos = [...new Set(m.posicoes.filter((x) => ['Mercúrio', 'Vênus', 'Marte', 'Júpiter', 'Saturno'].includes(x.astro)).map((x) => x.signo))];
+      return [
+        ...perguntasDoMapa(dados, ['astrologia']),
+        ...signos.flatMap((sunSign) => oracleBookQuestions({ astrology: { sunSign } } as unknown as OracleRawResult, '')),
+        capitulo('Os planetas (os astros) o que representa domicílio exaltação exílio queda', /^Os planetas/i, 2),
+        ...(m.casas ? [capitulo('As doze casas nome tradicional assuntos', /^As doze casas/i, 2)] : []),
+        capitulo('Os aspectos ângulo natureza sentido conjunção trígono quadratura', /^Os aspectos/i, 1),
+      ];
+    }
     case 'numerologia':
+      // A tabela inteira: a leitura usa vários números (expressão, alma, pináculos, desafios).
+      return [
+        capitulo('O sentido dos números palavras-chave luz sombra', /^O sentido dos n[uú]meros/i, 2),
+        capitulo('O mapa numerológico como se calcula o que revela dívidas cármicas', /^O mapa numerol[oó]gico/i, 1),
+      ];
     case 'cabala':
-      return perguntasDoMapa(dados, [p.id]);
+      return [
+        ...perguntasDoMapa(dados, ['cabala']),
+        { ...capitulo('Poderosa oração ao anjo da guarda para fortalecer o espírito', /^Mais ora[cç][oõ]es de prote[cç][aã]o/i, 2), wholeSection: { chapter: /^Mais ora[cç][oõ]es de prote[cç][aã]o/i, start: /anjo da guarda/i } },
+        { ...capitulo('Os 72 anjos Shem ha-Mephorash nove coros arcanjo', /^Os 72 anjos/i, 1), wholeSection: { chapter: /^Os 72 anjos/i, start: /^abertura/i } },
+      ];
     case 'odu': {
       if (p.livro?.tipo !== 'ifa') return [];
-      return oracleBookQuestions({ ifa: ifaOdu(p.livro.direita - 1, p.livro.esquerda - 1) }, pergunta);
+      const { direita, esquerda } = p.livro;
+      // As duas pernas também são lidas pelo capítulo do Méjì de cada uma.
+      const pernas = direita === esquerda ? [] : [direita, esquerda].map((n) => ({ ...oracleBookQuestions({ ifa: ifaOdu(n - 1, n - 1) }, '')[0], take: 1 }));
+      return [...oracleBookQuestions({ ifa: ifaOdu(direita - 1, esquerda - 1) }, pergunta), ...pernas];
     }
     case 'buzios':
       return p.jogo?.tipo === 'buzios' ? oracleBookQuestions(rawDosBuzios(p.jogo.abertos), pergunta) : [];
@@ -103,7 +128,22 @@ export function orixasDoLivro(texto: string, abertos: number): string {
   return new RegExp(`Abertos: ${abertos}\\. Orixás: ([^•"]+)`).exec(texto)?.[1].trim().replace(/\.$/, '') || '';
 }
 
+/** "Orixás e forças" do capítulo do odù que saiu. */
+export function forcasDoLivro(texto: string): string {
+  return /Orixás e forças: ([^"\n]+?)(?:\.(?=\s|")|"|$)/.exec(texto)?.[1].trim() || '';
+}
+
+/** As cores da queda, como o livro escreve. */
+export function coresDoLivro(texto: string): string {
+  return /(?:As suas cores são|A sua cor é) (?:sempre )?([^.;"]+)/.exec(texto)?.[1].replace(/, que ele representa/, '').trim() || '';
+}
+
 export function comOrixasDoLivro(p: PreparoOraculo, texto: string): PreparoOraculo {
+  if (p.jogo?.tipo === 'opele') {
+    const forcas = forcasDoLivro(texto);
+    if (!forcas) return p;
+    return { ...p, fatos: p.fatos.map((f) => (f.rotulo === 'Orixás e forças' ? { ...f, valor: forcas } : f)), base: `${p.base.replace(/^\s*orixás e forças: .*\n?/gm, '')}\nOrixás e forças deste odù (pelo livro): ${forcas}` };
+  }
   const jogadas = p.jogo?.tipo === 'buzios' ? [p.jogo.abertos] : p.jogo?.tipo === 'quedas' ? p.jogo.quedas.map((q) => q.abertos) : [];
   let base = p.base;
   const fatos = p.fatos.map((f) => ({ ...f }));
@@ -114,6 +154,12 @@ export function comOrixasDoLivro(p: PreparoOraculo, texto: string): PreparoOracu
       const fato = fatos.find((f) => f.rotulo === 'Orixás que falam');
       if (fato) fato.valor = novo;
       base = base.replace(/^(\s*orixás: ).*$/m, (_, a) => `${a}${novo}`);
+      const cores = coresDoLivro(texto);
+      const fatoCor = fatos.find((f) => f.rotulo === 'Cores');
+      if (cores && fatoCor) {
+        fatoCor.valor = cores;
+        base = base.replace(/^(\s*cores: ).*$/m, (_, a) => `${a}${cores}`);
+      }
     } else {
       fatos[i].detalhe = `${abertos} abertos · ${novo}`;
       const linhas = base.split('\n');

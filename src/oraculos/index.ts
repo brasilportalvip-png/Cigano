@@ -52,6 +52,7 @@ export function buildConsultaSuprema(
   const cabala = buildCabalaSuprema({
     fullName: input.fullName,
     birthDate: input.birthDate,
+    birthTime: input.birthTime,
     question: input.question
   });
 
