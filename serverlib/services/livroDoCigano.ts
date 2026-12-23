@@ -88,7 +88,7 @@ export function perguntasDoOraculo(p: PreparoOraculo, dados: DadosNatais, outra:
     case 'numerologia':
       // A tabela inteira: a leitura usa vários números (expressão, alma, pináculos, desafios).
       return [
-        capitulo('O sentido dos números palavras-chave luz sombra', /^O sentido dos n[uú]meros/i, 2),
+        capitulo('O sentido dos números palavras-chave luz sombra', /^(O sentido dos n[uú]meros|Os anos pessoais)/i, 3),
         capitulo('O mapa numerológico como se calcula o que revela dívidas cármicas', /^O mapa numerol[oó]gico/i, 1),
       ];
     case 'cabala':
@@ -257,8 +257,12 @@ export async function livroDasCartas(cartas: CartaCigano[]): Promise<Lido> {
       memoria.set(chave, guardado!);
     }
     let falhou = false;
-    const faltam = lista.filter((c) => guardado![c.id] === undefined).slice(0, NOVAS_POR_VEZ);
-    if (faltam.length) {
+    const novas = lista.filter((c) => guardado![c.id] === undefined);
+    const limite = Date.now() + 45_000;
+    // De poucas em poucas, até a última: nenhuma carta da mesa fica sem o livro.
+    for (let i = 0; i < novas.length && !falhou; i += NOVAS_POR_VEZ) {
+      if (Date.now() > limite) { falhou = true; break; }
+      const faltam = novas.slice(i, i + NOVAS_POR_VEZ);
       const novos: Record<string, TrechoCarta> = {};
       await Promise.all(faltam.map(async (c) => {
         const nome = c.tradicional || c.nome;
@@ -270,7 +274,7 @@ export async function livroDasCartas(cartas: CartaCigano[]): Promise<Lido> {
       Object.assign(guardado!, novos);
       if (doc && Object.keys(novos).length) await doc.set({ cartas: guardado, atualizadoEm: new Date().toISOString() }).catch(() => null);
     }
-    const achadas = lista.filter((c) => guardado![c.id]).slice(0, 35);
+    const achadas = lista.filter((c) => guardado![c.id]);
     if (!achadas.length) return { ...NADA, falhou };
     return {
       texto: `\n${TITULO_CARTAS}\n${achadas.map((c) => `${c.nome}: "${guardado![c.id].t}"`).join('\n')}`,
