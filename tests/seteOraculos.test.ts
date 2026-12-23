@@ -91,7 +91,7 @@ describe('Os 7 oráculos: dados calculados de verdade, sem inventar', () => {
       expect(p).toMatch(/Nunca invente/);
       expect(p).toMatch(/Despertar:/);
       expect(p).toMatch(/Fale DIRETAMENTE com a pessoa/);
-      expect(p).toMatch(/Não preveja morte/);
+      expect(p).toMatch(/Aviso não é sentença/);
     }
     expect(promptOraculo('odu', { nowMs: NOW, nomeDono: null })).toMatch(/O ebó do livro:/);
     expect(promptOraculo('odu', { nowMs: NOW, nomeDono: null })).not.toMatch(/odù de nascimento/i);

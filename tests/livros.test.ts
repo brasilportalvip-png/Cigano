@@ -20,7 +20,7 @@ describe('Livros do Cigano: o trecho certo do odù ou da queda', () => {
     expect(t).toMatch(/^TRECHO DO LIVRO Dice Ifá — odù OGBEYEKU:/);
     expect(t).toMatch(/escreva com as suas palavras/);
     expect(t).toMatch(/cite o ebó como o livro indica/);
-    expect(t).toMatch(/nunca anuncie morte/);
+    expect(t).toMatch(/dê o aviso como recado do jogo e o caminho/);
     expect(t).toContain('EBÓ: ebó de teste.');
     expect(trechoDoLivroIfa(mini, 2, 1)).toBe('');
   });
