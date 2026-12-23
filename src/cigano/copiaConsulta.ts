@@ -39,7 +39,7 @@ export const ESTRUTURA_NOVOS: Record<NovoOraculoId, string> = {
   dados: 'Blocos curtos: "Resposta:" (direta, se houver pergunta), "O que os dados mostram:" (cada dado e a soma), "Conselho:" e "Despertar:".',
 };
 
-export type EstadoOraculo = { status: 'carregando' | 'pronto' | 'erro'; oraculo?: OraculoPublico; leitura?: string | null; erro?: string };
+export type EstadoOraculo = { status: 'carregando' | 'pronto' | 'erro'; oraculo?: OraculoPublico; leitura?: string | null; erro?: string; livro?: { paginas: string[]; falhou: boolean } };
 
 const LINHA = '━━━━━━━━━━━━━━━━━━━━';
 export const dataBR = (iso: string) => iso.split('-').reverse().join('/');

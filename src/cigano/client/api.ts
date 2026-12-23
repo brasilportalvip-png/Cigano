@@ -55,12 +55,14 @@ export const cigano = {
   cartas: () => chamar<{ cartas: CartaCigano[]; personalizadas: number }>('cartas'),
   salvarCarta: (c: { id: string; luz: string; sombra: string; conselho: string; minhaLeitura: string }) => chamar<{ ok: boolean; carta: CartaCigano }>('cartas', { body: c }),
   oraculo: (id: string, dados: DadosNatais, outra?: DadosNatais | null, pergunta?: string) =>
-    chamar<{ oraculo: OraculoPublico; leitura: string | null; erro?: string; model?: string }>('oraculo', { body: { id, dados, outra: outra || undefined, pergunta: pergunta || undefined } }),
+    chamar<{ oraculo: OraculoPublico; leitura: string | null; erro?: string; model?: string; livro?: LidoNoLivro }>('oraculo', { body: { id, dados, outra: outra || undefined, pergunta: pergunta || undefined } }),
   apagarConsulta: (id: string) => chamar<{ ok: boolean; nome: string; nascimento: string }>('apagarConsulta', { body: { id } }),
   mensagemFinal: (dados: DadosNatais, leituras: Array<{ titulo: string; leitura: string }>) =>
     chamar<{ leitura: string | null; erro?: string; model?: string }>('mensagem', { body: { dados, leituras } }),
 };
 
+/** As páginas do livro que a resposta usou (só para o dono conferir; não vai na cópia). */
+export interface LidoNoLivro { paginas: string[]; falhou: boolean }
 export interface FatoOraculo { rotulo: string; valor: string; detalhe?: string }
 export type JogoOraculo =
   | { tipo: 'cartas'; cartas: Array<{ casa: string; id: string; nome: string; imagem?: string }> }
@@ -97,8 +99,11 @@ export async function ciganoChat(
     etapa: EtapaCigano;
     dados?: DadosNatais | null;
     casal?: { a: DadosNatais | null; b: DadosNatais; pergunta: string } | null;
+    /** Quem está na tela e os oráculos já lidos: a conversa fala da mesma consulta. */
+    pessoa?: DadosNatais | null;
+    oraculos?: Array<{ titulo: string; fatos: string; leitura: string }>;
   },
-  handlers: { onDelta: (t: string) => void; onDone: (r: { text: string; emotion: CiganoEmocao; actions: CiganoAcao[] }) => void },
+  handlers: { onDelta: (t: string) => void; onDone: (r: { text: string; emotion: CiganoEmocao; actions: CiganoAcao[]; livro?: LidoNoLivro }) => void },
   signal?: AbortSignal,
 ): Promise<void> {
   const token = await getToken();

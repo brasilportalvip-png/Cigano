@@ -278,6 +278,8 @@ export interface PromptCigano {
   consulta?: string | null;
   /** O que os livros do Cérebro dizem sobre o que saiu ou sobre o assunto. */
   livro?: string | null;
+  /** O livro não abriu nesta resposta. */
+  livroFalhou?: boolean;
   perguntasUsadas?: number;
   etapa: EtapaCigano;
 }
@@ -339,7 +341,7 @@ ${instrucaoDaEtapa(p.etapa)}
 
 ${p.consulta ? `CONSULTA EM ANDAMENTO\n${p.consulta}` : 'Ainda não há consulta aberta. Para fazer um jogo, peça os dados natais (ação pedir_dados_natais) ou abra a mesa se já houver dados.'}
 
-${p.livro ? `${p.livro}\n\nO LIVRO DA CASA É A SUA BASE: interprete pelo que está escrito nele, com as suas palavras e no seu jeito de falar. Só diga nome de carta, odù, número ou página se o dono pedir.\n` : ''}
+${p.livro ? `${p.livro}\n\nO LIVRO DA CASA É A SUA BASE: interprete pelo que está escrito nele, com as suas palavras e no seu jeito de falar. Se algum dado pronto da consulta discordar do livro, vale o livro. Só diga nome de carta, odù, número ou página se o dono pedir; se ele perguntou por um odù, carta, orixá, anjo ou reza, diga os nomes e responda com o que o livro traz de específico (orixás, preceitos, histórias), nada genérico.\n` : `O LIVRO DA CASA ${p.livroFalhou ? 'NÃO ABRIU AGORA' : 'NÃO TROUXE TRECHO PARA ISTO'}. Conversa comum e tarefa do site, responda normalmente. Se for sobre religião, orixá, odù, carta, ebó, reza ou oráculo, diga em uma frase que ${p.livroFalhou ? 'o livro não abriu e peça para perguntar de novo' : 'não achou isso no livro da casa'}; não responda de memória nem invente.\n`}
 AÇÕES QUE VOCÊ PODE PEDIR AO SITE (no bloco de controle) — use sempre que o dono pedir algo que o site faz
 O SITE (você conhece tudo e pode usar tudo pelo bloco de controle)
 - Consulta dos 7 oráculos: depois dos dados da pessoa, a tela mostra a ficha (dados, Sol, Lua, ascendente, caminho de vida e anjo) e os 7 oráculos abertos um embaixo do outro: Tarô de Thoth (7 casas), Astrologia (céu real do nascimento; com hora e cidade, ascendente e casas), Numerologia, Cabala (anjo dos 72 e sephirah), Odù de Ifá (opelê lançado na hora, 256 caminhos, lido pelo livro Dice Ifá; não existe odù pela data), Búzios (16 conchas jogadas na hora, lidas pela apostila Odú Rosa de Oxalá) e Compatibilidade (pede a outra pessoa). No fim vem a Mensagem final do Cigano, que une tudo. O botão "Copiar consulta completa" copia tudo, pronto para mandar à pessoa.

@@ -169,6 +169,27 @@ export function apagarLeiturasGuardadas(nome: string, nascimento: string) {
   } catch { /* sem armazenamento */ }
 }
 
+/** As páginas do livro usadas na leitura. Só aparece na tela do dono; não vai na cópia. */
+export function PaginasDoLivro({ livro }: { livro?: { paginas: string[]; falhou: boolean } }) {
+  if (livro?.falhou) return <p className="mt-2 text-[11px] text-pink-300" data-testid="livro-fechado">O livro não abriu nesta resposta. Peça de novo.</p>;
+  if (!livro?.paginas.length) return null;
+  const mostra = livro.paginas.slice(0, 8).join(', ');
+  return <p className="mt-2 text-[11px] text-slate-400" data-testid="paginas-do-livro">Lido no livro: p. {mostra}{livro.paginas.length > 8 ? ` e mais ${livro.paginas.length - 8}` : ''}</p>;
+}
+
+/** O que já foi lido para esta pessoa, para a conversa falar da mesma consulta. */
+export function oraculosNaTela(dados: DadosNatais): Array<{ titulo: string; fatos: string; leitura: string }> {
+  const salvos = guardado(dados);
+  return TODOS_ORACULOS.flatMap((o) => {
+    const e = salvos[o.id];
+    if (!e?.oraculo) return [];
+    const j = e.oraculo.jogo;
+    const saiu = j?.tipo === 'cartas' || j?.tipo === 'pecas' ? (j.tipo === 'cartas' ? j.cartas : j.pecas).map((c) => `${c.casa}: ${c.nome}`) : j?.tipo === 'opele' ? [`Odù que saiu: ${j.jogo.nome}`] : [];
+    const fatos = [...saiu, ...e.oraculo.fatos.map((f) => `${f.rotulo}: ${f.valor}`)].join('; ');
+    return fatos ? [{ titulo: o.titulo, fatos: fatos.slice(0, 900), leitura: (e.leitura || '').slice(0, 3500) }] : [];
+  });
+}
+
 export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: DadosNatais; comando?: ComandoOraculos | null; onAviso?: (texto: string) => void; onNova?: () => void }) {
   const [estados, setEstados] = useState<Record<string, Estado>>(() => guardado(dados));
   const [outra, setOutra] = useState<DadosNatais | null>(null);
@@ -188,7 +209,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
       const r = await cigano.oraculo(id, alvo, outraPessoa, novo ? perguntaRef.current.trim() : undefined);
       if (atual.current !== alvo) return;
       setEstados((s) => {
-        const novo = { ...s, [id]: { status: r.leitura ? 'pronto' : 'erro', oraculo: r.oraculo, leitura: r.leitura, erro: r.erro } as Estado };
+        const novo = { ...s, [id]: { status: r.leitura ? 'pronto' : 'erro', oraculo: r.oraculo, leitura: r.leitura, erro: r.erro, livro: r.livro } as Estado };
         guardar(alvo, novo);
         return novo;
       });
@@ -313,7 +334,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
         {e?.status === 'carregando' && (
           <p className="flex items-center gap-2 text-sm text-[#f5d67a]" data-testid={`lendo-${o.id}`}><Loader2 className="w-4 h-4 animate-spin" /> O Cigano está lendo {o.titulo.toLowerCase()}…</p>
         )}
-        {e?.status === 'pronto' && e.leitura && <div className="text-[15px] leading-relaxed text-slate-100"><TextoComRotulos texto={e.leitura} /></div>}
+        {e?.status === 'pronto' && e.leitura && <div className="text-[15px] leading-relaxed text-slate-100"><TextoComRotulos texto={e.leitura} />{e.livro ? <PaginasDoLivro livro={e.livro} /> : <p className="mt-2 text-[11px] text-slate-400">Leitura antiga, de antes do livro. Toque em {SORTEIAM.has(o.id) ? '"Jogar de novo"' : '"Ler de novo"'} para ler pelo livro.</p>}</div>}
         {e?.status === 'erro' && (
           <p className="text-sm text-pink-300">{e.erro || 'A leitura não veio agora.'} <button type="button" className="underline cursor-pointer" onClick={() => void ler(o.id, o.id === 'compatibilidade' ? outra : undefined)}>Tentar de novo</button></p>
         )}

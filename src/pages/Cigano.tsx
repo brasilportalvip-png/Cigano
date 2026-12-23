@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Menu, X, Brain, Mic, MicOff, Send, Volume2, VolumeX, Plus, Trash2, MessageSquare, LogOut, BookOpen, History, Sparkles, Loader2, Download } from 'lucide-react';
 import { useApp } from '../contexts/AppContext.js';
-import { cigano, ciganoChat, CiganoApiError, getToken, type ConsultaPublica, type DadosNatais, type ChatTurn, type ItemMapa } from '../cigano/client/api.js';
+import { cigano, ciganoChat, CiganoApiError, getToken, type ConsultaPublica, type DadosNatais, type ChatTurn, type ItemMapa, type LidoNoLivro } from '../cigano/client/api.js';
 import { prepararFala, speakFrocBrowser, speakFrocNeural, type FalaPronta, type SpeakHandle } from '../cigano/client/speaker.js';
 import { startFrocListener, mergeFinal, type FrocListener } from '../cigano/client/listener.js';
 import { takeSentences } from '../cigano/client/text.js';
@@ -11,7 +11,7 @@ import { aberturaDaMesa, agoraBrasilia, chamadoDoNome, saudacaoDoHorario, type C
 import { MAX_PERGUNTAS, type CartaCigano, type Tiragem } from '../cigano/metodo.js';
 import { detectarIntencao, envolveOutraPessoa, mandouParar, normalizar, pareceEco } from '../cigano/intents.js';
 import { BotaoCopiar, DetalheCarta, MesaTiragem, TextoComRotulos } from '../components/cigano/Mesa.js';
-import { SeteOraculos, apagarLeiturasGuardadas, type ComandoOraculos } from '../components/cigano/SeteOraculos.js';
+import { PaginasDoLivro, SeteOraculos, oraculosNaTela, apagarLeiturasGuardadas, type ComandoOraculos } from '../components/cigano/SeteOraculos.js';
 import { CampoCidade } from '../components/cigano/CampoCidade.js';
 import { textoDaConsulta, textoDoBloco, tituloDoBloco } from '../cigano/copiar.js';
 import { PERGUNTAS_PRONTAS } from '../cigano/perguntas.js';
@@ -30,6 +30,8 @@ interface Msg {
   ritual?: boolean;
   /** Que parte da consulta este bloco do Cigano interpretou (para o título ao copiar). */
   etapa?: EtapaCigano;
+  /** Páginas do livro usadas nesta resposta. */
+  livro?: LidoNoLivro;
 }
 
 interface ItemFala { text: string; pronta?: FalaPronta }
@@ -124,6 +126,8 @@ export function Cigano() {
   const pedirOraculos = (c: Omit<ComandoOraculos, 'n'>) => setComandoOraculos({ ...c, n: Date.now() + Math.random() });
 
   const consultaRef = useRef<ConsultaPublica | null>(null);
+  const preMapaRef = useRef(preMapa);
+  preMapaRef.current = preMapa;
   const messagesRef = useRef<Msg[]>([]);
   const busyRef = useRef(false);
   const genRef = useRef(0);
@@ -242,7 +246,8 @@ export function Cigano() {
     let buf = '';
     let acoes: CiganoAcao[] = [];
     try {
-      await ciganoChat({ messages: historico, consultaId: consultaRef.current?.id || null, etapa: o.etapa || { tipo: 'conversa' }, dados: o.dados || null, casal: o.casal || null }, {
+      const pessoa = consultaRef.current?.dados || preMapaRef.current?.dados || null;
+      await ciganoChat({ messages: historico, consultaId: consultaRef.current?.id || null, etapa: o.etapa || { tipo: 'conversa' }, dados: o.dados || null, casal: o.casal || null, pessoa, oraculos: pessoa ? oraculosNaTela(pessoa) : [] }, {
         onDelta: (piece) => {
           if (gen !== genRef.current) return;
           setMessages((p) => p.map((m) => (m.id === r.id ? { ...m, text: m.text + piece } : m)));
@@ -251,9 +256,9 @@ export function Cigano() {
           buf = rest;
           ready.forEach(falar);
         },
-        onDone: (res: { text: string; emotion: CiganoEmocao; actions: CiganoAcao[] }) => {
+        onDone: (res: { text: string; emotion: CiganoEmocao; actions: CiganoAcao[]; livro?: LidoNoLivro }) => {
           if (gen !== genRef.current) return;
-          setMessages((p) => p.map((m) => (m.id === r.id ? { ...m, text: res.text, streaming: false } : m)));
+          setMessages((p) => p.map((m) => (m.id === r.id ? { ...m, text: res.text, streaming: false, livro: res.livro } : m)));
           if (buf.trim()) falar(buf.trim());
           buf = '';
           acoes = res.actions || [];
@@ -651,6 +656,7 @@ export function Cigano() {
                     {m.role === 'assistant' && !m.ritual ? <TextoComRotulos texto={m.text} /> : m.text}
                     {m.streaming && <span className="inline-block w-2 h-4 bg-[#d4a937] ml-1 animate-pulse align-middle" />}
                   </div>
+                  {m.role === 'assistant' && !m.ritual && !m.streaming && <PaginasDoLivro livro={m.livro} />}
                   {!m.text && m.streaming && <Loader2 className="w-4 h-4 animate-spin text-[#d4a937]" />}
                   {m.role === 'assistant' && !m.ritual && !m.streaming && m.text && (
                     <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#d4a937]/15 pt-2">

@@ -7,8 +7,8 @@ import { firestore } from '../serverlib/_firebaseAdmin.js';
 import { checkRateLimit } from '../serverlib/services/rateLimiter.js';
 import { getGeminiClient, MODEL_CHAIN } from '../serverlib/services/geminiService.js';
 import { trechoDoLivro } from '../serverlib/services/livrosCigano.js';
-import { livroDaConversa, livroDasCartas, livroDoOraculo, perguntasDoMapa, rawDosBuzios } from '../serverlib/services/livroDoCigano.js';
-import { getBookContext, oracleBookQuestions } from '../serverlib/services/bookContextService.js';
+import { abrirLivro, comOrixasDoLivro, falaDeCartas, juntar, livroDaConversa, livroDasCartas, livroDoOraculo, orixasDoLivro, perguntasDoCasal, perguntasDoMapa, rawDosBuzios, type Lido } from '../serverlib/services/livroDoCigano.js';
+import { oracleBookQuestions } from '../serverlib/services/bookContextService.js';
 import { ehNovo, prepararNovo } from '../src/cigano/novosOraculos.js';
 import { cleanSpeechText, createLiveTranscriptionToken, FROC_SPEECH_SAMPLE_RATE, synthesizeFrocSpeechStream } from '../serverlib/services/ciganoSpeech.js';
 import { BARALHO_CIGANO, comInterpretacoesDoDono, embaralharBaralho } from '../src/cigano/baralho.js';
@@ -103,6 +103,16 @@ function cartasDaEtapa(c: ConsultaCigano, etapa: EtapaCigano): CartaCigano[] {
   return [...montes.flatMap((m) => m.cartas), ...(t?.cartas || [])];
 }
 
+/** Os oráculos que estão abertos na tela, para a conversa e a mesa falarem da mesma consulta. */
+function oraculosDaTela(raw: any, comLeitura: boolean): { fatos: string; texto: string } {
+  const limpo = (v: any, n: number) => String(v ?? '').replace(/[<>]/g, '').slice(0, n);
+  const lista = (Array.isArray(raw) ? raw : []).slice(0, 17)
+    .map((o: any) => ({ titulo: limpo(o?.titulo, 60), fatos: limpo(o?.fatos, 900), leitura: limpo(o?.leitura, 3500) }))
+    .filter((o: any) => o.titulo && o.fatos);
+  const fatos = lista.map((o: any) => `${o.titulo}: ${o.fatos}`).join('\n');
+  return { fatos, texto: comLeitura ? lista.map((o: any) => `=== ${o.titulo} ===\nSaiu: ${o.fatos}${o.leitura ? `\nLeitura: ${o.leitura}` : ''}`).join('\n\n') : fatos };
+}
+
 async function chat(req: AuthenticatedRequest, res: Response) {
   const uid = req.user!.uid;
   const msgs = Array.isArray(req.body?.messages) ? req.body.messages.slice(-20) : [];
@@ -120,11 +130,17 @@ async function chat(req: AuthenticatedRequest, res: Response) {
     : dadosSoltos ? `MAPA NATAL DE ${dadosSoltos.fullName.toUpperCase()} (ainda sem cartas)\n${montarMapaNatal(dadosSoltos).resumo}` : null;
   const ultima = String(msgs[msgs.length - 1].content);
   // O que o livro da casa diz, conforme a etapa.
-  let livroCasa: Promise<string> = Promise.resolve('');
-  const natais = consulta?.dados || dadosSoltos;
-  if (etapa.tipo === 'conversa') livroCasa = livroDaConversa(ultima, String(msgs.filter((m: any) => m.role === 'user').at(-2)?.content || ''));
-  else if (etapa.tipo === 'apresentacao' && natais) livroCasa = getBookContext(perguntasDoMapa(natais, ['astrologia', 'numerologia', 'cabala']));
-  else if (consulta && ['abertura', 'monte', 'sintese_cruz', 'pergunta'].includes(etapa.tipo)) livroCasa = livroDasCartas(cartasDaEtapa(consulta, etapa));
+  let livroCasa: Promise<Lido> = Promise.resolve({ texto: '', paginas: [], falhou: false });
+  const natais = consulta?.dados || dadosSoltos || limparDadosNatais(req.body?.pessoa);
+  const tela = oraculosDaTela(req.body?.oraculos, etapa.tipo === 'conversa');
+  const mapaNoLivro = () => (natais ? abrirLivro(perguntasDoMapa(natais, ['astrologia', 'numerologia', 'cabala'])) : Promise.resolve({ texto: '', paginas: [], falhou: false } as Lido));
+  const doisLivros = (a: Promise<Lido>, b: Promise<Lido>) => Promise.all([a, b]).then((l) => juntar(...l));
+  if (etapa.tipo === 'conversa') {
+    const anterior = String(msgs.filter((m: any) => m.role === 'user').at(-2)?.content || '');
+    livroCasa = livroDaConversa(ultima, anterior, { dados: natais, fatos: tela.fatos });
+    if (consulta && falaDeCartas(ultima)) livroCasa = doisLivros(livroDasCartas(consulta.tiragens.flatMap((x) => [...(x.montes || []).flatMap((m) => m.cartas), ...(x.cartas || [])])), livroCasa);
+  } else if (etapa.tipo === 'apresentacao') livroCasa = mapaNoLivro();
+  else if (consulta && ['abertura', 'monte', 'sintese_cruz', 'pergunta'].includes(etapa.tipo)) livroCasa = doisLivros(livroDasCartas(cartasDaEtapa(consulta, etapa)), mapaNoLivro());
   // Compatibilidade amorosa direta: compara os dois mapas sem precisar abrir a mesa.
   if (etapa.tipo === 'compatibilidade') {
     const casal = req.body?.casal || {};
@@ -132,7 +148,7 @@ async function chat(req: AuthenticatedRequest, res: Response) {
     const pessoa2 = limparDadosNatais(casal.b);
     if (!pessoa1 || !pessoa2) return res.status(400).json({ error: 'Para a compatibilidade preciso do nome e da data de nascimento das duas pessoas.' });
     const pergunta = String(casal.pergunta || 'Como é a compatibilidade desse casal?').slice(0, 300);
-    livroCasa = getBookContext([...perguntasDoMapa(pessoa1, ['astrologia']).slice(0, 2), ...perguntasDoMapa(pessoa2, ['astrologia']).slice(0, 2), { query: `amor casal união ${pergunta}`, take: 2 }]);
+livroCasa = abrirLivro([...perguntasDoCasal(pessoa1, pessoa2), { query: `amor casal união ${pergunta}`, take: 2 }]);
     textoConsulta = [
       `PERGUNTA DO DONO: ${pergunta}`,
       `MAPA NATAL DE ${pessoa1.fullName.toUpperCase()}\n${montarMapaNatal(pessoa1).resumo.slice(0, 7000)}`,
@@ -142,17 +158,24 @@ async function chat(req: AuthenticatedRequest, res: Response) {
   // Jogo de búzios de verdade: as 16 conchas são jogadas aqui, no servidor, antes da IA interpretar.
   if (etapa.tipo === 'buzios') {
     const jogo = throwBuzios();
-    livroCasa = getBookContext(oracleBookQuestions(rawDosBuzios(jogo.openCount), ultima.replace(/^\[[^\]]*\]\s*/, '').slice(0, 300)));
+const lido = await abrirLivro(oracleBookQuestions(rawDosBuzios(jogo.openCount), ultima.replace(/^\[[^\]]*\]\s*/, '').slice(0, 300)));
+    livroCasa = Promise.resolve(lido);
+    const orixas = orixasDoLivro(lido.texto, jogo.openCount);
     const livro = jogo.openCount >= 1 ? await trechoDoLivro({ tipo: 'buzios', queda: jogo.openCount }) : '';
-    const buzios = `BÚZIOS JOGADOS AGORA: ${jogo.openCount} abertos e ${jogo.closedCount} fechados — queda ${jogo.oduName}. Energia: ${jogo.oduEnergy} Conselho da queda: ${jogo.oduAdvice} Cuidado: ${jogo.oduShadow}${livro ? `\n\n${livro}` : ''}`;
+    const buzios = `BÚZIOS JOGADOS AGORA: ${jogo.openCount} abertos e ${jogo.closedCount} fechados — queda ${jogo.oduName}. Energia: ${jogo.oduEnergy} Conselho da queda: ${jogo.oduAdvice} Cuidado: ${jogo.oduShadow}${orixas ? ` Orixás que respondem, pelo livro da casa: ${orixas}.` : ''}${livro ? `\n\n${livro}` : ''}`;
     textoConsulta = textoConsulta ? `${textoConsulta}\n\n${buzios}` : buzios;
+  }
+  if (tela.texto && etapa.tipo !== 'compatibilidade') {
+    const bloco = `ORÁCULOS JÁ ABERTOS NA TELA${natais ? ` PARA ${natais.fullName.toUpperCase()}` : ''} (é a mesma consulta: fale de acordo com eles, sem contradizer)\n${tela.texto}`;
+    textoConsulta = textoConsulta ? `${textoConsulta}\n\n${bloco}` : bloco;
   }
   const ai: any = getGeminiClient();
   if (!ai) return res.status(503).json({ error: 'O Cigano está sem conexão agora.' });
 
-  const trechos = await livroCasa;
+  const lido = await livroCasa;
   const systemInstruction = promptDoCigano({
-    livro: trechos || null,
+    livro: lido.texto || null,
+    livroFalhou: lido.falhou,
     nowMs: Date.now(),
     nomeDono: String(req.user?.fullName || '').split(' ')[0] || null,
     consulta: textoConsulta,
@@ -193,9 +216,11 @@ async function chat(req: AuthenticatedRequest, res: Response) {
     }
   }
   if (!buffer.trim()) { send('error', { error: 'A conexão caiu por um instante. Pede de novo?' }); return res.end(); }
-  send('done', { ...separarResposta(buffer), model });
+  send('done', { ...separarResposta(buffer), model, livro: { paginas: lido.paginas, falhou: lido.falhou } });
   res.end();
 }
+
+const LIVRO_FECHADO = 'O livro não abriu agora, e sem ele não faço a leitura.';
 
 /** Um dos 7 oráculos: calcula/joga agora e a IA escreve a leitura profunda daquele oráculo. */
 async function oraculo(req: AuthenticatedRequest, res: Response) {
@@ -218,14 +243,17 @@ async function oraculo(req: AuthenticatedRequest, res: Response) {
               : id === 'buzios' ? oraculoBuzios(dados, agora)
                 : oraculoCompatibilidade(dados, outra, agora);
   if (!preparo) return res.status(400).json({ error: 'Faltam dados para este oráculo.' });
-  const publico = { id: preparo.id, titulo: preparo.titulo, fatos: preparo.fatos, jogo: preparo.jogo || null };
   const systemInstruction = promptOraculo(id, { nowMs: agora, nomeDono: String(req.user?.fullName || '').split(' ')[0] || null });
   const [livro, casa] = await Promise.all([
     trechoDoLivro(preparo.livro),
     id === 'tarot' ? livroDasCartas(baralho.slice(0, preparo.fatos.length)) : livroDoOraculo(preparo, dados, outra, pergunta),
   ]);
-  const r = await gerarLeitura(systemInstruction, `DADOS CALCULADOS DESTE ORÁCULO:\n${preparo.base}${casa ? `\n${casa}` : ''}${livro ? `\n\n${livro}` : ''}\n\nEscreva agora a leitura completa.`, `oráculo ${id}`);
-  return res.json({ oraculo: publico, ...r });
+  const pronto = comOrixasDoLivro(preparo, casa.texto);
+  const publico = { id: pronto.id, titulo: pronto.titulo, fatos: pronto.fatos, jogo: pronto.jogo || null };
+  // Sem o livro não há leitura: é melhor pedir de novo do que falar por conta própria.
+  if (casa.falhou) return res.json({ oraculo: publico, leitura: null, erro: LIVRO_FECHADO });
+  const r = await gerarLeitura(systemInstruction, `DADOS CALCULADOS DESTE ORÁCULO:\n${pronto.base}${casa.texto ? `\n${casa.texto}` : ''}${livro ? `\n\nLIVRO ANTIGO (só completa; onde discordar, valem os TRECHOS DOS LIVROS DA CASA):\n${livro}` : ''}\n\nEscreva agora a leitura completa.`, `oráculo ${id}`);
+  return res.json({ oraculo: publico, ...r, livro: { paginas: casa.paginas, falhou: false } });
 }
 
 /** Gera uma leitura longa com a corrente de modelos (cai para o próximo se um falhar). */
@@ -262,8 +290,10 @@ async function mensagem(req: AuthenticatedRequest, res: Response) {
     .filter((l: any) => l.titulo && l.leitura.length > 100);
   if (leituras.length < 3) return res.status(400).json({ error: 'Espere os oráculos terminarem de ler antes da mensagem final.' });
   const agora = Date.now();
+  const casa = await abrirLivro(perguntasDoMapa(dados, ['astrologia', 'numerologia', 'cabala']));
+  if (casa.falhou) return res.json({ leitura: null, erro: LIVRO_FECHADO });
   const cab = `CONSULENTE: ${dados.fullName} · nascimento ${dados.birthDate.split('-').reverse().join('/')}${dados.birthTime ? ` às ${dados.birthTime}` : ''}${dados.birthPlace ? ` em ${dados.birthPlace}` : ''}`;
-  const texto = `${cab}\n\nO QUE OS ORÁCULOS DISSERAM:\n\n${leituras.map((l: any) => `=== ${l.titulo.toUpperCase()} ===\n${l.leitura}`).join('\n\n')}\n\nEscreva agora a mensagem final do Cigano.`;
+  const texto = `${cab}\n\nO QUE OS ORÁCULOS DISSERAM:\n\n${leituras.map((l: any) => `=== ${l.titulo.toUpperCase()} ===\n${l.leitura}`).join('\n\n')}${casa.texto ? `\n\nO MAPA DA PESSOA NO LIVRO DA CASA:\n${casa.texto}` : ''}\n\nEscreva agora a mensagem final do Cigano.`;
   const r = await gerarLeitura(promptMensagemFinal({ nowMs: agora, nomeDono: String(req.user?.fullName || '').split(' ')[0] || null }), texto, 'mensagem final');
   return res.json(r);
 }
