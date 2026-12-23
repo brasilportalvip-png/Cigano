@@ -16,6 +16,7 @@ import type { DadosNatais } from '../../src/cigano/natal.js';
 import type { PreparoOraculo } from '../../src/cigano/seteOraculos.js';
 import type { OracleRawResult } from '../../src/types/spiritual.js';
 import { firestore } from '../_firebaseAdmin.js';
+import { perguntasDoAssunto, simples } from './assuntoDaConversa.js';
 import { getBookContext, oracleBookQuestions, type BookQuestion } from './bookContextService.js';
 import { cloudCatalog, isCloudBrain } from './ragCloud.js';
 
@@ -71,10 +72,26 @@ export function rawDosBuzios(abertos: number): OracleRawResult {
 export const livroDoOraculo = (p: PreparoOraculo, dados: DadosNatais, outra: DadosNatais | null, pergunta: string) =>
   getBookContext(perguntasDoOraculo(p, dados, outra, pergunta));
 
-/** Conversa livre: procura o assunto. Cumprimento e ordem curta não gastam busca. */
-export function livroDaConversa(texto: string): Promise<string> {
-  const t = texto.replace(/^\[[^\]]*\]\s*/, '').trim();
-  return t.length < 14 || t.split(/\s+/).length < 3 ? Promise.resolve('') : getBookContext([{ query: t.slice(0, 600), take: 4 }]);
+const RELIGIAO = /\b(odus?|ifa|orunmila|orixas?|exus?|pombagiras?|pombogiras?|padilha|pelintra|ogum|oxum|oxossi|xango|iansa|oya|iemanja|nana|oxala|omulu|omolu|obaluaie|ossain|logunede|oxumare|ewa|oba|ibeji|eguns?|ori|bori|ebos?|orikis?|rezas?|oracao|oracoes|banhos?|feiticos?|magias?|itans?|preceitos?|jurema|catimbo|mestres?|cipriano|goetia|cabala|sefirot|sefira|livros?)\b/;
+const CONTINUA = /^(e|mas)\b|\b(dele|dela|desse|dessa|nele|nela|nesse|nessa|deste|desta|isso)\b/;
+const semMarca = (t: string) => t.replace(/^\[[^\]]*\]\s*/, '').trim();
+
+/** O que perguntar aos livros numa conversa livre. Cumprimento e ordem curta não gastam busca. */
+export function perguntasDaConversa(texto: string, anterior = ''): BookQuestion[] {
+  const t = semMarca(texto);
+  const f = simples(t);
+  let assunto = perguntasDoAssunto(t, rawDosBuzios);
+  // "e no amor?" continua falando do que foi perguntado antes.
+  if (!assunto.length && f.split(' ').length <= 8 && CONTINUA.test(f)) assunto = perguntasDoAssunto(semMarca(anterior), rawDosBuzios);
+  if (assunto.length) return assunto.slice(0, 12);
+  const curta = t.length < 14 || t.split(/\s+/).length < 3;
+  if (curta && !RELIGIAO.test(f)) return [];
+  return [{ query: t.slice(0, 600), take: 4 }];
+}
+
+export function livroDaConversa(texto: string, anterior = ''): Promise<string> {
+  const p = perguntasDaConversa(texto, anterior);
+  return p.length ? getBookContext(p) : Promise.resolve('');
 }
 
 // ------------------------------------------------------------------ As cartas da mesa

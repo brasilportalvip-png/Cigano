@@ -122,7 +122,7 @@ async function chat(req: AuthenticatedRequest, res: Response) {
   // O que o livro da casa diz, conforme a etapa.
   let livroCasa: Promise<string> = Promise.resolve('');
   const natais = consulta?.dados || dadosSoltos;
-  if (etapa.tipo === 'conversa') livroCasa = livroDaConversa(ultima);
+  if (etapa.tipo === 'conversa') livroCasa = livroDaConversa(ultima, String(msgs.filter((m: any) => m.role === 'user').at(-2)?.content || ''));
   else if (etapa.tipo === 'apresentacao' && natais) livroCasa = getBookContext(perguntasDoMapa(natais, ['astrologia', 'numerologia', 'cabala']));
   else if (consulta && ['abertura', 'monte', 'sintese_cruz', 'pergunta'].includes(etapa.tipo)) livroCasa = livroDasCartas(cartasDaEtapa(consulta, etapa));
   // Compatibilidade amorosa direta: compara os dois mapas sem precisar abrir a mesa.
