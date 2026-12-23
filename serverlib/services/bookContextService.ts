@@ -20,7 +20,7 @@ export interface BookQuestion {
   /** Lê o capítulo inteiro com esse nome e escolhe as partes úteis para consulta. */
   wholeChapter?: boolean;
   /** Lê a seção inteira cujo título começa assim (ex.: "13 —"), dentro do capítulo certo. */
-  wholeSection?: { chapter: RegExp; start: RegExp; keep?: RegExp };
+  wholeSection?: { chapter: RegExp; start: RegExp; keep?: RegExp; radius?: number };
   /** Pergunta livre num jogo de odù: não traz o capítulo de outro odù. */
   onlyOdus?: string[];
 }
@@ -66,6 +66,9 @@ const ODU_NAMES = [
 
 /** Búzios abertos → lugar do Méjì em IFA_ODUS, só onde o livro afirma a ligação (em 2, 12, 13, 15 e 16 as linhagens variam). */
 const MEJI_DOS_BUZIOS: Record<number, number> = { 1: 7, 3: 8, 4: 4, 5: 14, 6: 6, 7: 3, 8: 0, 9: 9, 10: 15, 11: 5, 14: 10 };
+
+/** Um capítulo do livro, na ordem em que está escrito. */
+const chapterOf = (query: string, chapter: RegExp, take: number, start = /./): BookQuestion => ({ query, wholeSection: { chapter, start }, take });
 
 /** O que procurar nos livros para cada tipo de jogo. */
 export function oracleBookQuestions(raw: OracleRawResult, question: string): BookQuestion[] {
@@ -155,6 +158,22 @@ export function oracleBookQuestions(raw: OracleRawResult, question: string): Boo
     const angel = raw.daimon.balancingAngel;
     list.push({ query: `Gênio ${angel.name} dias que rege influência boa influência contrária`, names: [angel.name], line: new RegExp(`Gênio: ${angel.number} —`), topic: /g[eê]nios|72 anjos/i, take: 1 });
   }
+  if (raw.moedas?.hexagram) {
+    const { hexagram, second, changing } = raw.moedas;
+    // O sentido do hexagrama que saiu e o de para onde ele caminha; as frases, só quando há linha em mutação.
+    for (const h of second ? [hexagram, second] : [hexagram]) {
+      list.push({ query: `O sentido de cada hexagrama ${h.number}. ${h.name} ${h.above} sobre ${h.below}`, names: [h.name], line: new RegExp(`^•?\\s*${h.number}\\.\\s`), topic: /sentido de cada hexagrama/i, take: 1 });
+    }
+    if (changing.length) {
+      list.push({
+        query: `As frases das seis linhas de cada hexagrama ${hexagram.number}. ${hexagram.name}`,
+        names: [hexagram.name],
+        wholeSection: { chapter: /^As frases das seis linhas/i, start: new RegExp(`^${hexagram.number}\\.\\s`), radius: 80 }, // o capítulo tem 64 seções
+        take: 2,
+      });
+    }
+    list.push(chapterOf('Como ler a resposta hexagrama principal Sentença Imagem linhas em mutação regras clássicas', /^Como ler a resposta/i, 1));
+  }
   if (raw.moedas) list.push({ query: 'jogar três moedas cara coroa oráculo consulta', names: ['moedas'], topic: /i ching|moeda|manci|or[aá]culo/i, take: 1 });
   if (raw.dados) list.push({ query: 'oráculo dos dados lançar três dados soma sentido', names: ['dados'], topic: /dados|manci|or[aá]culo/i, take: 1 });
   // Sobra sempre um lugar para a pergunta da pessoa.
@@ -217,13 +236,13 @@ async function chapterPassages(hits: RagSearchHit[], q: BookQuestion): Promise<P
 
 /** A seção inteira, na ordem do livro. Se o livro não tiver, volta para a busca comum. */
 async function sectionPassages(hits: RagSearchHit[], q: BookQuestion): Promise<Passage[]> {
-  const { chapter, start, keep } = q.wholeSection!;
+  const { chapter, start, keep, radius = 35 } = q.wholeSection!;
   const found = hits.find((h) => chapter.test(h.chapter) && start.test(h.section)) || hits.find((h) => chapter.test(h.chapter));
   if (!found) return pickPassages(hits, { ...q, take: 1 });
   const index = Number(/_c(\d+)$/.exec(found.chunkId)?.[1] || 0);
   const around = isCloudBrain()
-    ? await cloudAround(found.bookId, index, 35)
-    : loadBookChunks(found.bookId).slice(Math.max(0, index - 35), index + 36);
+    ? await cloudAround(found.bookId, index, radius)
+    : loadBookChunks(found.bookId).slice(Math.max(0, index - radius), index + radius + 1);
   const passages = around
     .filter((c) => chapter.test(c.chapter) && start.test(c.section) && (!keep || keep.test(c.text)))
     .slice(0, q.take)

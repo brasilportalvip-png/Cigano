@@ -7,10 +7,10 @@ import { drawBaralhoCigano } from '../oraculos/baralhoCiganoEngine.js';
 import { drawBaralhoTradicional } from '../oraculos/baralhoTradicionalEngine.js';
 import { MERINDILOGUN_ODUS } from '../oraculos/buziosEngine.js';
 import { QUEDAS_BUZIOS } from '../oraculos/buzios-supremo.js';
-import { rollThreeDice } from '../oraculos/dadosEngine.js';
+import { diceText, rollThreeDice } from '../oraculos/dadosEngine.js';
 import { drawDaimon } from '../oraculos/daimonsEngine.js';
 import { drawHebrewLetters } from '../oraculos/hebrewLettersEngine.js';
-import { tossThreeCoins } from '../oraculos/moedasEngine.js';
+import { castThreeCoins, coinsText } from '../oraculos/moedasEngine.js';
 import { readSky } from '../oraculos/skyEngine.js';
 import { mapaAstral } from '../oraculos/efemerides.js';
 import { acharCidade } from '../oraculos/lugar.js';
@@ -108,14 +108,18 @@ export function prepararNovo(id: NovoOraculoId, dados: DadosNatais, nowMs: numbe
         `NO NASCIMENTO DA PESSOA: Sol em ${signo('Sol')}${m.horaConhecida || m.luaPossivel.length < 2 ? `, Lua em ${signo('Lua')}` : ''}`], { raw: { ceu: c } });
     }
     case 'moedas': {
-      const j = tossThreeCoins();
-      return pronto([], [`TRÊS MOEDAS JOGADAS AGORA: ${j.coins.join(', ')} → ${j.patternName}. ${j.energy} Conselho: ${j.advice}`],
-        { raw: { moedas: j }, jogo: { tipo: 'pecas', pecas: j.coins.map((f, i) => ({ casa: `Moeda ${i + 1}`, simbolo: f === 'Cara' ? '☻' : '✹', nome: f })) } });
+      const j = castThreeCoins();
+      return pronto([
+        { rotulo: 'Hexagrama', valor: `${j.hexagram.number}. ${j.hexagram.name}`, detalhe: `${j.hexagram.above} sobre ${j.hexagram.below}` },
+        { rotulo: j.changing.length === 1 ? 'Linha que mudou' : 'Linhas que mudaram', valor: j.changing.join(', ') || 'nenhuma' },
+        ...(j.second ? [{ rotulo: 'Para onde caminha', valor: `${j.second.number}. ${j.second.name}`, detalhe: `${j.second.above} sobre ${j.second.below}` }] : []),
+      ], ['TRÊS MOEDAS JOGADAS AGORA:', coinsText(j)],
+      { raw: { moedas: j }, jogo: { tipo: 'pecas', pecas: j.throws.map((t, i) => ({ casa: `${i + 1}ª linha`, simbolo: t.value % 2 ? '━━━' : '━ ━', nome: `${t.coins.join(', ')} (${t.value})` })) } });
     }
     case 'dados': {
       const j = rollThreeDice();
-      return pronto([{ rotulo: 'Soma', valor: String(j.total), detalhe: j.pattern }],
-        [`TRÊS DADOS JOGADOS AGORA: ${j.dice.join(', ')} · soma ${j.total} · ${j.pattern}. ${j.energy} Conselho: ${j.advice}`],
+      return pronto([{ rotulo: 'Soma', valor: String(j.total), detalhe: j.meaning }, ...(j.repeated ? [{ rotulo: 'Número repetido', valor: String(j.repeated), detalhe: 'notícia de longe' }] : [])],
+        ['TRÊS DADOS JOGADOS AGORA:', diceText(j)],
         { raw: { dados: j }, jogo: { tipo: 'pecas', pecas: j.dice.map((d, i) => ({ casa: `Dado ${i + 1}`, simbolo: DADO[d], nome: String(d) })) } });
     }
   }
