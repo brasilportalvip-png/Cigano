@@ -184,23 +184,28 @@ const lido = await abrirLivro(oracleBookQuestions(rawDosBuzios(jogo.openCount), 
   });
   const contents = msgs.map((m: any) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content) }] }));
   // Folga para o raciocínio do modelo, que conta no mesmo limite.
-  const maxOutputTokens = (etapa.tipo === 'conversa' ? 1200 : 2500) + 4000;
+  const maxOutputTokens = 12_000;
 
   const send = sse(res);
   let buffer = '';
   let sent = 0;
   let model = '';
   for (const candidate of MODEL_CHAIN) {
-    if (sent > 0) break;
+    let motivo = '';
+    // Se a fala parou no meio, o próximo continua do ponto exato: o consulente nunca recebe metade.
+    const pedido = buffer.trim()
+      ? [...contents, { role: 'model', parts: [{ text: buffer }] }, { role: 'user', parts: [{ text: 'Sua fala foi cortada. Continue exatamente da letra onde parou, sem repetir nada, sem comentar o corte, até concluir.' }] }]
+      : contents;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 60_000);
     try {
       const stream: any = await ai.models.generateContentStream({
         model: candidate,
-        contents,
+        contents: pedido,
         config: { systemInstruction, temperature: 0.8, maxOutputTokens, abortSignal: controller.signal },
       });
       for await (const chunk of stream) {
+        motivo = String(chunk?.candidates?.[0]?.finishReason || motivo);
         const piece = typeof chunk?.text === 'string' ? chunk.text : '';
         if (!piece) continue;
         buffer += piece;
@@ -209,7 +214,8 @@ const lido = await abrirLivro(oracleBookQuestions(rawDosBuzios(jogo.openCount), 
       }
       model = candidate;
       clearTimeout(timer);
-      break;
+      if (buffer.trim() && cortado(motivo)) continue;
+      if (buffer.trim()) break;
     } catch (err: any) {
       clearTimeout(timer);
       console.warn('[Cigano] modelo falhou', candidate, String(err?.message || err).slice(0, 160));
@@ -261,6 +267,9 @@ async function oraculo(req: AuthenticatedRequest, res: Response) {
   return res.json({ oraculo: publico, ...r, livro: { paginas: casa.paginas, falhou: false, versao: VERSAO_LEITURA } });
 }
 
+/** O modelo parou antes de terminar? (sem motivo informado, vale como terminado) */
+export const cortado = (motivo?: string) => Boolean(motivo) && !/STOP|UNSPECIFIED/.test(String(motivo));
+
 /** Português normal tem perto de 40 acentos a cada mil letras; texto sem acento tem quase nenhum. */
 export const semAcentos = (t: string) => t.length > 600 && (t.match(/[áàâãéêíóôõúç]/gi)?.length || 0) / t.length < 0.012;
 
@@ -277,9 +286,13 @@ async function gerarLeitura(systemInstruction: string, texto: string, rotulo: st
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.min(140_000, resta));
     try {
-      const r: any = await ai.models.generateContent({ model: candidate, contents, config: { systemInstruction, temperature: 0.85, maxOutputTokens: 12000, abortSignal: controller.signal } });
+      const r: any = await ai.models.generateContent({ model: candidate, contents, config: { systemInstruction, temperature: 0.85, maxOutputTokens: 24_000, abortSignal: controller.signal } });
       clearTimeout(timer);
       const leitura = String(r?.text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+      if (cortado(r?.candidates?.[0]?.finishReason)) {
+        console.warn('[Cigano]', rotulo, candidate, 'leitura cortada no meio; tenta o próximo');
+        continue;
+      }
       if (leitura.length > 200) {
         if (!semAcentos(leitura)) return { leitura, model: candidate };
         reserva ||= { leitura, model: candidate }; // saiu sem acento: tenta outro antes de aceitar
@@ -299,7 +312,7 @@ async function mensagem(req: AuthenticatedRequest, res: Response) {
   if (!dados) return res.status(400).json({ error: 'Confira nome completo e data de nascimento.' });
   const leituras = (Array.isArray(req.body?.leituras) ? req.body.leituras : [])
     .slice(0, 17)
-    .map((l: any) => ({ titulo: String(l?.titulo || '').slice(0, 60), leitura: String(l?.leitura || '').slice(0, 12_000) }))
+    .map((l: any) => ({ titulo: String(l?.titulo || '').slice(0, 60), leitura: String(l?.leitura || '').slice(0, 60_000) }))
     .filter((l: any) => l.titulo && l.leitura.length > 100);
   if (leituras.length < 3) return res.status(400).json({ error: 'Espere os oráculos terminarem de ler antes da mensagem final.' });
   const agora = Date.now();
