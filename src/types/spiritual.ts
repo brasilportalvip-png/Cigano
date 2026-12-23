@@ -1,3 +1,8 @@
+import type { Angel } from '../oraculos/angelsEngine.js';
+import type { DaimonResult } from '../oraculos/daimonsEngine.js';
+import type { LetterDraw } from '../oraculos/hebrewLettersEngine.js';
+import type { IfaResult } from '../oraculos/ifaEngine.js';
+import type { SkyResult } from '../oraculos/skyEngine.js';
 export interface NatalData {
   fullName: string;
   birthDate: string; // YYYY-MM-DD or DD/MM/AAAA
@@ -98,6 +103,17 @@ export interface NumerologyResult {
 }
 
 export interface OracleRawResult {
+  baralhoCigano?: any;
+  baralhoTradicional?: any;
+  moedas?: any;
+  dados?: any;
+  /** Segunda caída do jogo de búzios completo. */
+  buziosSegundaCaida?: BuziosResult;
+  ifa?: IfaResult;
+  ceu?: SkyResult;
+  letras?: LetterDraw[];
+  anjos?: { guardiao: Angel & { period: string }; mensageiro: Angel };
+  daimon?: DaimonResult;
   tarotSpread?: TarotDrawPosition[];
   buzios?: BuziosResult;
   numerology?: NumerologyResult;

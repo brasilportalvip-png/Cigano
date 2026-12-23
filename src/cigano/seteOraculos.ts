@@ -17,6 +17,8 @@ import type { ChaveLivro } from './livros.js';
 import { ANO_PESSOAL, type DadosNatais } from './natal.js';
 import type { CartaCigano } from './metodo.js';
 import { agoraBrasilia } from './persona.js';
+import { ESTRUTURA_NOVOS, NOVOS_ORACULOS, type NovoOraculoId } from './copiaConsulta.js';
+import type { OracleRawResult } from '../types/spiritual.js';
 
 export const ORACULOS = [
   { id: 'tarot', titulo: 'Tarô de Thoth', subtitulo: 'Sete cartas abertas agora para a vida da pessoa' },
@@ -27,17 +29,21 @@ export const ORACULOS = [
   { id: 'buzios', titulo: 'Búzios', subtitulo: '16 búzios jogados agora' },
   { id: 'compatibilidade', titulo: 'Compatibilidade', subtitulo: 'Os dois mapas lado a lado' },
 ] as const;
-export type OraculoId = (typeof ORACULOS)[number]['id'];
-export const ORACULO_IDS = ORACULOS.map((o) => o.id) as OraculoId[];
+export type OraculoId = (typeof ORACULOS)[number]['id'] | NovoOraculoId;
+export const ORACULO_IDS = [...ORACULOS, ...NOVOS_ORACULOS].map((o) => o.id) as OraculoId[];
 
 export interface Fato { rotulo: string; valor: string; detalhe?: string }
+/** Carta sem imagem, letra, moeda ou dado: um símbolo grande com o nome embaixo. */
+export interface Peca { casa: string; simbolo: string; nome: string; vermelho?: boolean }
 export type JogoVisual =
   | { tipo: 'cartas'; cartas: Array<{ casa: string; id: string; nome: string; imagem?: string }> }
+  | { tipo: 'pecas'; pecas: Peca[] }
+  | { tipo: 'quedas'; quedas: Array<{ rotulo: string; conchas: boolean[]; abertos: number; fechados: number; queda: string }> }
   | { tipo: 'buzios'; conchas: boolean[]; abertos: number; fechados: number; queda: string }
   | { tipo: 'opele'; jogo: { nome: string; marcas: number[]; numero: number; desenho: string[] } };
 
 /** livro: qual parte do livro (odù de Ifá ou queda dos búzios) o servidor junta à base. Nunca vai para a tela. */
-export interface PreparoOraculo { id: OraculoId; titulo: string; fatos: Fato[]; jogo?: JogoVisual; base: string; livro?: ChaveLivro }
+export interface PreparoOraculo { id: OraculoId; titulo: string; fatos: Fato[]; jogo?: JogoVisual; base: string; livro?: ChaveLivro; /** O que saiu, para procurar nos livros do Cérebro. */ raw?: OracleRawResult }
 
 export const CASAS_TAROT = [
   { casa: 'Quem é agora', foco: 'como a pessoa está hoje, a energia que carrega e como chega na consulta' },
@@ -59,7 +65,7 @@ function idade(birthDate: string, nowMs: number): number {
   return a;
 }
 
-function cabecalho(dados: DadosNatais, nowMs: number): string {
+export function cabecalho(dados: DadosNatais, nowMs: number): string {
   return `CONSULENTE: ${dados.fullName} · nascimento ${dados.birthDate.split('-').reverse().join('/')}${dados.birthTime ? ` às ${dados.birthTime}` : ' (hora não informada)'}${dados.birthPlace ? ` em ${dados.birthPlace}` : ' (cidade não informada)'} · ${idade(dados.birthDate, nowMs)} anos · consulta em ${agoraBrasilia(nowMs)}`;
 }
 
@@ -299,6 +305,7 @@ export function oraculoCompatibilidade(dados: DadosNatais, outra: DadosNatais | 
 
 // ---------------------------------------------------------------------------------- Instrução da IA
 const ESTRUTURA: Record<OraculoId, string> = {
+  ...ESTRUTURA_NOVOS,
   tarot: 'Leia CASA POR CASA, na ordem, um bloco para cada uma das 7 casas, com o nome da casa como título (ex.: "Quem é agora:"). Em cada casa: o que a carta mostra na vida real da pessoa, o que ela vive sem contar a ninguém e o que a carta pede. Depois: "O recado das cartas:" (o que as cartas repetem e o que estava escrito para este momento) e "Despertar:" (o chamado para mudar, com um passo prático).',
   astrologia: 'Blocos com estes títulos: "O céu do seu nascimento:" (o que o céu daquele dia escreveu para a vida da pessoa)' + ', "Essência:" (Sol), "Emoções:" (Lua; sem hora, explique os signos possíveis), "Ascendente:" (só se foi calculado: como a pessoa chega e o que os outros veem), "Mente e palavra:" (Mercúrio), "Amor:" (Vênus e a casa 7 se houver), "Desejo e coragem:" (Marte), "Sorte e provas:" (Júpiter e Saturno: onde a vida ajuda e onde cobra; o retorno de Saturno por volta dos 29 anos e dos 58 anos, se a idade passou por ele), "Sua história:" (as fases da vida até hoje pelos ciclos dos planetas: infância, juventude, idade atual), "Momento atual:" (o céu de hoje sobre o mapa) e "Despertar:".',
   numerologia: 'Blocos com estes títulos: "Seu número de destino:" (o caminho de vida e o que a alma veio aprender), "Talento:" (expressão), "Desejo da alma:", "Como os outros veem:" (personalidade), "Sua história:" (os pináculos e desafios fase por fase, do nascimento até a idade atual, explicando o que cada fase trouxe e por que), "Karma:" (lições e dívidas: o que se repete na vida e por quê), "Onde errou e onde vai acertar:", "Este ano:" (ano, mês e dia pessoal) e "Despertar:".',
@@ -309,7 +316,7 @@ const ESTRUTURA: Record<OraculoId, string> = {
 };
 
 const REGRAS = `REGRAS DE OURO
-- Use SOMENTE os dados calculados que vêm abaixo (e o trecho do livro, quando vier). Nunca invente signo, grau, casa, número, carta, anjo, odù, queda, orixá ou ebó. Se faltar um dado (hora, cidade), diga com naturalidade o que ele mostraria.
+- Use SOMENTE os dados calculados que vêm abaixo e os trechos dos livros, quando vierem. O sentido é o dos TRECHOS DOS LIVROS DA CASA: se o significado pronto discordar do livro, vale o livro. Traga para a leitura o que o livro ensina, com as suas palavras. Nunca invente signo, grau, casa, número, carta, anjo, odù, queda, orixá ou ebó. Se faltar um dado (hora, cidade), diga com naturalidade o que ele mostraria.
 - Fale DIRETAMENTE com a pessoa, de "você", chamando pelo primeiro nome de vez em quando. Esta leitura será enviada a ela.
 - Português do Brasil muito fácil: frases curtas, palavras do dia a dia. Quando usar um termo da tradição (odù, sephirah, Méjì, ascendente), explique em poucas palavras na mesma frase. Quem nunca estudou entende; quem estuda reconhece a tradição.
 - PROFUNDO e PESSOAL: fale da vida real (infância, família, amor, dinheiro, trabalho, amizades, fé), do que ela provavelmente viveu, sente e esconde. Nada de frase genérica que serviria para qualquer um.
@@ -320,10 +327,10 @@ const REGRAS = `REGRAS DE OURO
 
 export function promptOraculo(id: OraculoId, p: { nowMs: number; nomeDono: string | null }): string {
   return `Você é o CIGANO da Magia do Tarot — o Reino Encantado das Cartas. Você é HOMEM: fale sempre no masculino.
-Você está escrevendo a leitura completa de UM oráculo (${ORACULOS.find((o) => o.id === id)!.titulo}) para a pessoa que veio consultar${p.nomeDono ? ` com o Cigano ${p.nomeDono}` : ''}. Agora é ${agoraBrasilia(p.nowMs)} (Brasília).
+Você está escrevendo a leitura completa de UM oráculo (${[...ORACULOS, ...NOVOS_ORACULOS].find((o) => o.id === id)!.titulo}) para a pessoa que veio consultar${p.nomeDono ? ` com o Cigano ${p.nomeDono}` : ''}. Agora é ${agoraBrasilia(p.nowMs)} (Brasília).
 
 ${REGRAS}
-- Tamanho: entre 800 e 1300 palavras.
+- Tamanho: entre ${NOVOS_ORACULOS.some((o) => o.id === id) ? '450 e 900' : '800 e 1300'} palavras.
 
 ESTRUTURA
 ${ESTRUTURA[id]}`;
@@ -332,10 +339,10 @@ ${ESTRUTURA[id]}`;
 /** A mensagem final do Cigano: junta os 7 oráculos numa só história. */
 export function promptMensagemFinal(p: { nowMs: number; nomeDono: string | null }): string {
   return `Você é o CIGANO da Magia do Tarot — o Reino Encantado das Cartas. Você é HOMEM: fale sempre no masculino.
-Você acabou de abrir os 7 oráculos para a pessoa${p.nomeDono ? ` (atendimento do Cigano ${p.nomeDono})` : ''}. Agora escreva a MENSAGEM FINAL DO CIGANO, que fecha a consulta e une tudo numa só história. Agora é ${agoraBrasilia(p.nowMs)} (Brasília).
+Você acabou de abrir os oráculos para a pessoa${p.nomeDono ? ` (atendimento do Cigano ${p.nomeDono})` : ''}. Agora escreva a MENSAGEM FINAL DO CIGANO, que fecha a consulta e une tudo numa só história. Agora é ${agoraBrasilia(p.nowMs)} (Brasília).
 
 ${REGRAS}
-- Use o que os 7 oráculos disseram (vêm abaixo). Quando dois ou mais oráculos disserem a mesma coisa, diga isso: é a confirmação.
+- Use o que os oráculos disseram (vêm abaixo). Quando dois ou mais oráculos disserem a mesma coisa, diga isso: é a confirmação.
 - Tamanho: entre 700 e 1100 palavras.
 
 ESTRUTURA

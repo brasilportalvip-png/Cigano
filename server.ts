@@ -6,12 +6,14 @@ import { createServer as createViteServer } from 'vite';
 // Rotas da API (as mesmas funções que a Vercel publica)
 import healthHandler from './api/health.js';
 import ciganoHandler from './api/cigano.js';
+import ragHandler from './api/rag.js';
 
 dotenv.config();
 
 const app = express();
 const PORT = 3000;
 
+app.use('/api/rag', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -26,6 +28,9 @@ app.all('/api/health', (req, res) => healthHandler(req as any, res as any));
 
 // Cigano (exclusivo do dono)
 app.all('/api/cigano', (req, res) => ciganoHandler(req as any, res as any));
+
+// Cérebro: os livros da casa (exclusivo do dono)
+app.all('/api/rag', (req, res) => ragHandler(req as any, res as any));
 
 // Vite Middleware & SPA Static Serving
 async function startServer() {

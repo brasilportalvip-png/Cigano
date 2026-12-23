@@ -9,3 +9,6 @@ coverage/
 
 .vercel
 .env*.local
+
+# Cerebro local (nunca vai para o GitHub)
+data/rag-brain/

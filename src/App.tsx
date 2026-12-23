@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import { AppProvider, useApp } from './contexts/AppContext.js';
 import { BackgroundEffects } from './components/BackgroundEffects.js';
@@ -8,6 +8,8 @@ import { PrivacyPolicy } from './pages/PrivacyPolicy.js';
 import { TermsOfService } from './pages/TermsOfService.js';
 import { Cigano } from './pages/Cigano.js';
 import { Interpretacoes } from './pages/Interpretacoes.js';
+
+const KnowledgeBrain = lazy(() => import('./pages/KnowledgeBrain.js').then((m) => ({ default: m.KnowledgeBrain })));
 
 /**
  * Magia do Tarot — o Reino Encantado das Cartas.
@@ -35,10 +37,11 @@ function AppContent() {
         </header>
       )}
       <main className="relative z-10 w-full flex-1">
-        <Suspense fallback={null}>
+        <Suspense fallback={<p className="py-16 text-center text-sm text-[#D4AF37]">Abrindo…</p>}>
           <Routes>
             <Route path="/" element={<PrivateRoute><Cigano /></PrivateRoute>} />
             <Route path="/interpretacoes" element={<PrivateRoute><Interpretacoes /></PrivateRoute>} />
+            <Route path="/cerebro" element={<PrivateRoute><KnowledgeBrain /></PrivateRoute>} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/privacidade" element={<PrivacyPolicy />} />
             <Route path="/termos" element={<TermsOfService />} />

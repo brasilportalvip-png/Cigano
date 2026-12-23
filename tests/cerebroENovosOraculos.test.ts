@@ -1,0 +1,79 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ textos: [] as string[], prompts: [] as string[], buscas: [] as any[], livro: 'TRECHO-DO-LIVRO' }));
+vi.mock('../serverlib/services/geminiService.js', () => ({
+  MODEL_CHAIN: ['modelo-teste'],
+  getGeminiClient: () => ({
+    models: {
+      generateContent: async (r: any) => { h.textos.push(r.contents[0].parts[0].text); return { text: 'Leitura completa da pessoa. '.repeat(20) }; },
+      generateContentStream: async (r: any) => { h.prompts.push(String(r.config.systemInstruction)); return (async function* () { yield { text: 'Agradeço a confiança.' }; })(); },
+    },
+  }),
+}));
+vi.mock('../serverlib/services/bookContextService.js', async (original) => ({
+  ...(await original<any>()),
+  getBookContext: async (q: any[]) => { h.buscas.push(q); return q.length ? `\n1. [Livro | p. 1]: "${h.livro} ${q[0].query}"` : ''; },
+}));
+
+import cigano from '../api/cigano.js';
+import rag from '../api/rag.js';
+import { NOVOS_ORACULOS, TODOS_ORACULOS, consultaCompleta } from '../src/cigano/copiaConsulta.js';
+import { sanitizarAcoes } from '../src/cigano/persona.js';
+import { perguntasDoOraculo } from '../serverlib/services/livroDoCigano.js';
+import { prepararNovo } from '../src/cigano/novosOraculos.js';
+
+const PESSOA = { fullName: 'Maria das Graças Souza', birthDate: '1979-03-21', birthTime: '06:15' };
+async function chamar(fn: any, query: any, body?: any, token = 'test_token_admin_cigano') {
+  const out: any = { status: 200, data: null, text: '' };
+  const res: any = { headersSent: false, status(c: number) { out.status = c; return res; }, json(d: any) { out.data = d; return res; }, setHeader() {}, flushHeaders() {}, write(c: any) { out.text += c; return true; }, end() {} };
+  await fn({ method: body ? 'POST' : 'GET', query, body: body || {}, headers: token ? { authorization: `Bearer ${token}` } : {}, socket: { remoteAddress: '127.0.0.1' } }, res);
+  return out;
+}
+beforeEach(() => { h.textos.length = 0; h.prompts.length = 0; h.buscas.length = 0; });
+
+describe('Cérebro: só o dono', () => {
+  it.each(['catalog', 'search', 'import', 'status', 'reset', 'delete'])('%s recusa visitante e conta comum', async (action) => {
+    for (const body of [undefined, {}]) {
+      expect((await chamar(rag, { action }, body, '')).status).toBe(401);
+      expect((await chamar(rag, { action }, body, 'test_token_visitante1')).status).toBe(403);
+    }
+  });
+});
+
+describe('Todos os oráculos leem pelo livro', () => {
+  it.each(TODOS_ORACULOS.map((o) => o.id))('%s joga, busca o livro e entrega o trecho para a leitura', async (id) => {
+    const r = await chamar(cigano, { op: 'oraculo' }, { id, dados: PESSOA, outra: { fullName: 'José Pereira', birthDate: '1975-11-02' }, pergunta: 'Vou conseguir um trabalho melhor?' });
+    expect(r.status).toBe(200);
+    expect(r.data.leitura).toContain('Leitura completa');
+    // Cada um mostra na tela a lista do que saiu, o desenho do jogo, ou os dois.
+    expect(r.data.oraculo.fatos.length > 0 || !!r.data.oraculo.jogo).toBe(true);
+    expect(h.textos[0]).toContain('TRECHO-DO-LIVRO');
+    if (NOVOS_ORACULOS.some((o) => o.id === id)) {
+      expect(h.textos[0]).toContain('PERGUNTA DA PESSOA: "Vou conseguir um trabalho melhor?"');
+    }
+  });
+
+  it('a pergunta solta não traz trecho de outro assunto', () => {
+    for (const { id } of NOVOS_ORACULOS) {
+      const p = prepararNovo(id, PESSOA as any, Date.now(), 'Vou conseguir um trabalho melhor?');
+      const q = perguntasDoOraculo(p, PESSOA as any, null, 'Vou conseguir um trabalho melhor?');
+      expect(q.length).toBeGreaterThan(0);
+      expect(q.filter((x) => /trabalho melhor/.test(x.query) && !x.onlyOdus)).toEqual([]);
+    }
+  });
+
+  it('a mesa (abertura) e a conversa também leem pelo livro', async () => {
+    const c = (await chamar(cigano, { op: 'abrir' }, { dados: PESSOA })).data.consulta;
+    await chamar(cigano, { op: 'chat' }, { consultaId: c.id, etapa: { tipo: 'abertura' }, messages: [{ role: 'user', content: 'abre a mesa' }] });
+    expect(h.prompts[0]).toContain('TRECHO-DO-LIVRO');
+    await chamar(cigano, { op: 'chat' }, { etapa: { tipo: 'conversa' }, messages: [{ role: 'user', content: 'O que o livro ensina sobre Xangô?' }] });
+    expect(h.prompts[1]).toContain('TRECHO-DO-LIVRO');
+  });
+});
+
+it('a cópia leva os oráculos extras depois dos sete', () => {
+  const e = (titulo: string): any => ({ status: 'pronto', oraculo: { id: 'x', titulo, fatos: [{ rotulo: 'Saiu', valor: 'algo' }], jogo: null }, leitura: 'Texto lido.' });
+  const t = consultaCompleta(PESSOA as any, { tarot: e('Tarô'), anjos: e('Anjos') }, null);
+  expect(t).toContain('CONSULTA DOS ORÁCULOS');
+  expect(t.indexOf('OS 72 ANJOS')).toBeGreaterThan(t.indexOf('TARÔ DE THOTH'));
+});

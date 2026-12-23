@@ -8,12 +8,14 @@ import { Loader2, Plus, RefreshCw } from 'lucide-react';
 import { cigano, type DadosNatais, type JogoOraculo, type OraculoPublico } from '../../cigano/client/api.js';
 import { BotaoCopiar, TextoComRotulos } from './Mesa.js';
 import { CampoCidade } from './CampoCidade.js';
-import { SETE, consultaCompleta, dataBR, textoParaCopiar, type EstadoOraculo } from '../../cigano/copiaConsulta.js';
+import { NOVOS_ORACULOS, SETE, TODOS_ORACULOS, consultaCompleta, dataBR, textoParaCopiar, type EstadoOraculo } from '../../cigano/copiaConsulta.js';
 export { SETE, consultaCompleta };
 
 
 
 type Estado = EstadoOraculo;
+
+const SORTEIAM = new Set<string>(['tarot', 'odu', 'buzios', ...NOVOS_ORACULOS.filter((o) => o.sorteio).map((o) => o.id)]);
 
 const chaveDe = (d: DadosNatais) => `cigano7:${d.fullName}|${d.birthDate}|${d.birthTime || ''}`;
 
@@ -73,6 +75,32 @@ export function JogoVisual({ jogo }: { jogo: JogoOraculo }) {
           ))}
         </div>
         <p className="mt-2 text-sm text-slate-200"><b className="text-[#f5d67a]">{jogo.abertos}</b> abertos e <b>{jogo.fechados}</b> fechados — queda <b className="text-[#f5d67a]">{jogo.queda}</b></p>
+      </div>
+    );
+  }
+  if (jogo.tipo === 'pecas') {
+    return (
+      <div className="flex flex-wrap gap-2" data-testid="jogo-pecas">
+        {jogo.pecas.map((p, i) => (
+          <figure key={i} className="w-[96px] text-center">
+            <div className="grid h-[112px] place-items-center rounded-lg border border-[#d4a937]/60 bg-gradient-to-b from-[#f6efdc] to-[#e2d3a8] shadow-[0_0_18px_-6px_rgba(245,214,122,0.7)]">
+              <span className={`text-[40px] font-black leading-none ${p.vermelho ? 'text-[#a3161c]' : 'text-[#20140c]'}`}>{p.simbolo}{'\uFE0E'}</span>
+            </div>
+            <figcaption className="mt-1 text-[11px] leading-tight text-slate-300"><span className="block text-[#f5d67a] font-bold">{p.casa}</span>{p.nome}</figcaption>
+          </figure>
+        ))}
+      </div>
+    );
+  }
+  if (jogo.tipo === 'quedas') {
+    return (
+      <div className="flex flex-wrap gap-6" data-testid="jogo-quedas">
+        {jogo.quedas.map((q) => (
+          <div key={q.rotulo}>
+            <p className="mb-2 text-[10px] uppercase tracking-widest text-slate-400">{q.rotulo}</p>
+            <JogoVisual jogo={{ tipo: 'buzios', ...q }} />
+          </div>
+        ))}
       </div>
     );
   }
@@ -148,11 +176,16 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
   const atual = useRef(dados);
   atual.current = dados;
 
+  const perguntaRef = useRef('');
+  const [pergunta, setPergunta] = useState('');
+  perguntaRef.current = pergunta;
+
   const ler = useCallback(async (id: string, outraPessoa?: DadosNatais | null) => {
     const alvo = atual.current;
     setEstados((s) => ({ ...s, [id]: { status: 'carregando', oraculo: s[id]?.oraculo } }));
     try {
-      const r = await cigano.oraculo(id, alvo, outraPessoa);
+      const novo = NOVOS_ORACULOS.some((o) => o.id === id);
+      const r = await cigano.oraculo(id, alvo, outraPessoa, novo ? perguntaRef.current.trim() : undefined);
       if (atual.current !== alvo) return;
       setEstados((s) => {
         const novo = { ...s, [id]: { status: r.leitura ? 'pronto' : 'erro', oraculo: r.oraculo, leitura: r.leitura, erro: r.erro } as Estado };
@@ -167,7 +200,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
 
   const lerFinal = useCallback(async (est: Record<string, Estado>) => {
     const alvo = atual.current;
-    const leituras = SETE.filter((o) => est[o.id]?.status === 'pronto' && est[o.id]?.leitura).map((o) => ({ titulo: o.titulo, leitura: est[o.id]!.leitura! }));
+    const leituras = TODOS_ORACULOS.filter((o) => est[o.id]?.status === 'pronto' && est[o.id]?.leitura).map((o) => ({ titulo: o.titulo, leitura: est[o.id]!.leitura! }));
     setFinal({ status: 'carregando' });
     try {
       const r = await cigano.mensagemFinal(alvo, leituras);
@@ -183,6 +216,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
     const salvos = guardado(dados);
     setEstados(salvos);
     setOutra(null);
+    setPergunta('');
     let fin: string | null = null;
     try { fin = localStorage.getItem(`${chaveDe(dados)}:final`); } catch { /* sem armazenamento */ }
     setFinal(fin ? { status: 'pronto', leitura: fin } : { status: 'carregando' });
@@ -232,6 +266,64 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [comando?.n]);
 
+  const blocoDoOraculo = (o: (typeof TODOS_ORACULOS)[number], numero?: number) => {
+    const e = estados[o.id];
+    return (
+      <article key={o.id} data-testid={`oraculo-${o.id}`} className="rounded-2xl border border-[#d4a937]/35 bg-gradient-to-b from-[#140c08]/90 to-black/80 p-4 sm:p-5 shadow-[0_0_40px_-18px_rgba(245,214,122,0.6)]">
+        <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3">
+            <span className="grid place-items-center h-10 w-10 rounded-full border border-[#d4a937]/60 text-[#f5d67a] text-lg font-black shrink-0">{o.simbolo}{'\uFE0E'}</span>
+            <div>
+              <h2 className="text-base sm:text-lg font-black text-[#f5d67a]">{numero ? `${numero}. ` : ''}{o.titulo}</h2>
+              <p className="text-xs text-slate-400">{o.subtitulo}</p>
+            </div>
+          </div>
+          {e?.oraculo && (
+            <div className="flex gap-1.5 shrink-0 pl-[52px] sm:pl-0">
+              <BotaoCopiar texto={() => textoParaCopiar(o.titulo, e, numero)} testId={`copiar-${o.id}`} />
+              <button type="button" aria-label={`Ler ${o.titulo} de novo`} onClick={() => void ler(o.id, o.id === 'compatibilidade' ? outra : undefined)} disabled={e.status === 'carregando'}
+                className="inline-flex items-center gap-1 rounded-full border border-[#d4a937]/50 px-2.5 py-1 text-[11px] font-bold text-[#f5d67a] cursor-pointer disabled:opacity-50">
+                <RefreshCw className="w-3.5 h-3.5" /> {SORTEIAM.has(o.id) ? 'Jogar de novo' : 'Ler de novo'}
+              </button>
+            </div>
+          )}
+        </header>
+
+        {o.id === 'compatibilidade' && !outra && !e?.oraculo && (
+          <div className="space-y-2">
+            <p className="text-sm text-slate-300">Com quem {primeiro} quer comparar? Digite os dados da outra pessoa.</p>
+            <FormOutra onSubmit={(d) => { setOutra(d); void ler('compatibilidade', d); }} />
+          </div>
+        )}
+
+        {e?.oraculo?.jogo && <div className="mb-3"><JogoVisual jogo={e.oraculo.jogo} /></div>}
+
+        {e?.oraculo && e.oraculo.jogo?.tipo !== 'cartas' && e.oraculo.fatos.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
+            {e.oraculo.fatos.map((f) => (
+              <div key={f.rotulo} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-slate-400">{f.rotulo}</p>
+                <p className="text-sm font-bold text-slate-100">{f.valor}</p>
+                {f.detalhe && <p className="text-[11px] text-slate-400 leading-snug mt-0.5">{f.detalhe}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {e?.status === 'carregando' && (
+          <p className="flex items-center gap-2 text-sm text-[#f5d67a]" data-testid={`lendo-${o.id}`}><Loader2 className="w-4 h-4 animate-spin" /> O Cigano está lendo {o.titulo.toLowerCase()}…</p>
+        )}
+        {e?.status === 'pronto' && e.leitura && <div className="text-[15px] leading-relaxed text-slate-100"><TextoComRotulos texto={e.leitura} /></div>}
+        {e?.status === 'erro' && (
+          <p className="text-sm text-pink-300">{e.erro || 'A leitura não veio agora.'} <button type="button" className="underline cursor-pointer" onClick={() => void ler(o.id, o.id === 'compatibilidade' ? outra : undefined)}>Tentar de novo</button></p>
+        )}
+        {o.id === 'compatibilidade' && e?.oraculo && (
+          <button type="button" className="mt-3 text-xs text-slate-400 underline cursor-pointer" onClick={() => { setOutra(null); setEstados((s) => { const n = { ...s }; delete n.compatibilidade; return n; }); }}>Comparar com outra pessoa</button>
+        )}
+      </article>
+    );
+  };
+
   const BotaoCopiarTudo = ({ id }: { id: string }) => (
     <BotaoCopiar texto={copiarTudo} rotulo={tudoPronto ? 'Copiar consulta completa' : 'Copiar o que já saiu'} testId={id} />
   );
@@ -261,63 +353,26 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
         <Ficha dados={dados} estados={estados} />
         {!tudoPronto && <p className="mt-3 text-xs text-slate-400">Os oráculos estão sendo lidos. Quando todos terminarem, a mensagem final do Cigano aparece no fim e a consulta completa fica pronta para copiar.</p>}
       </div>
-      {SETE.map((o, i) => {
-        const e = estados[o.id];
-        return (
-          <article key={o.id} data-testid={`oraculo-${o.id}`} className="rounded-2xl border border-[#d4a937]/35 bg-gradient-to-b from-[#140c08]/90 to-black/80 p-4 sm:p-5 shadow-[0_0_40px_-18px_rgba(245,214,122,0.6)]">
-            <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-3">
-              <div className="flex items-center gap-3">
-                <span className="grid place-items-center h-10 w-10 rounded-full border border-[#d4a937]/60 text-[#f5d67a] text-lg font-black shrink-0">{o.simbolo}{'\uFE0E'}</span>
-                <div>
-                  <h2 className="text-base sm:text-lg font-black text-[#f5d67a]">{i + 1}. {o.titulo}</h2>
-                  <p className="text-xs text-slate-400">{o.subtitulo}</p>
-                </div>
-              </div>
-              {e?.oraculo && (
-                <div className="flex gap-1.5 shrink-0 pl-[52px] sm:pl-0">
-                  <BotaoCopiar texto={() => textoParaCopiar(o.titulo, e, i + 1)} testId={`copiar-${o.id}`} />
-                  <button type="button" aria-label={`Ler ${o.titulo} de novo`} onClick={() => void ler(o.id, o.id === 'compatibilidade' ? outra : undefined)} disabled={e.status === 'carregando'}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#d4a937]/50 px-2.5 py-1 text-[11px] font-bold text-[#f5d67a] cursor-pointer disabled:opacity-50">
-                    <RefreshCw className="w-3.5 h-3.5" /> {o.id === 'buzios' || o.id === 'odu' || o.id === 'tarot' ? 'Jogar de novo' : 'Ler de novo'}
-                  </button>
-                </div>
-              )}
-            </header>
+      {SETE.map((o, i) => blocoDoOraculo(o, i + 1))}
 
-            {o.id === 'compatibilidade' && !outra && !e?.oraculo && (
-              <div className="space-y-2">
-                <p className="text-sm text-slate-300">Com quem {primeiro} quer comparar? Digite os dados da outra pessoa.</p>
-                <FormOutra onSubmit={(d) => { setOutra(d); void ler('compatibilidade', d); }} />
-              </div>
-            )}
+      <section data-testid="mais-oraculos" className="rounded-2xl border border-[#d4a937]/35 bg-black/60 p-4 sm:p-5">
+        <h2 className="text-base sm:text-lg font-black text-[#f5d67a]">Mais oráculos</h2>
+        <p className="mt-1 text-sm text-slate-300">Toque para jogar para {primeiro}. A pergunta é opcional.</p>
+        <input value={pergunta} onChange={(ev) => setPergunta(ev.target.value)} maxLength={400} aria-label="Pergunta para os oráculos (opcional)" placeholder="Pergunta da pessoa (opcional)" data-testid="pergunta-oraculo"
+          className="mt-3 w-full h-11 rounded-xl bg-black/60 border border-[#d4a937]/40 px-3 text-sm text-slate-100 placeholder:text-slate-500" />
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          {NOVOS_ORACULOS.map((o) => (
+            <button key={o.id} type="button" data-testid={`jogar-${o.id}`} disabled={estados[o.id]?.status === 'carregando'}
+              onClick={() => { void ler(o.id); window.setTimeout(() => document.querySelector(`[data-testid="oraculo-${o.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}
+              className="flex min-h-[56px] items-center gap-3 rounded-xl border border-[#d4a937]/40 bg-white/[0.03] px-3 py-2 text-left cursor-pointer hover:border-[#d4a937] disabled:opacity-50">
+              <span className="text-xl font-black text-[#f5d67a] w-6 text-center shrink-0">{o.simbolo}{'\uFE0E'}</span>
+              <span className="min-w-0"><span className="block text-sm font-bold text-slate-100">{o.titulo}</span><span className="block text-[11px] leading-snug text-slate-400">{o.subtitulo}</span></span>
+            </button>
+          ))}
+        </div>
+      </section>
 
-            {e?.oraculo?.jogo && <div className="mb-3"><JogoVisual jogo={e.oraculo.jogo} /></div>}
-
-            {e?.oraculo && e.oraculo.jogo?.tipo !== 'cartas' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
-                {e.oraculo.fatos.map((f) => (
-                  <div key={f.rotulo} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wider text-slate-400">{f.rotulo}</p>
-                    <p className="text-sm font-bold text-slate-100">{f.valor}</p>
-                    {f.detalhe && <p className="text-[11px] text-slate-400 leading-snug mt-0.5">{f.detalhe}</p>}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {e?.status === 'carregando' && (
-              <p className="flex items-center gap-2 text-sm text-[#f5d67a]" data-testid={`lendo-${o.id}`}><Loader2 className="w-4 h-4 animate-spin" /> O Cigano está lendo {o.titulo.toLowerCase()}…</p>
-            )}
-            {e?.status === 'pronto' && e.leitura && <div className="text-[15px] leading-relaxed text-slate-100"><TextoComRotulos texto={e.leitura} /></div>}
-            {e?.status === 'erro' && (
-              <p className="text-sm text-pink-300">{e.erro || 'A leitura não veio agora.'} <button type="button" className="underline cursor-pointer" onClick={() => void ler(o.id, o.id === 'compatibilidade' ? outra : undefined)}>Tentar de novo</button></p>
-            )}
-            {o.id === 'compatibilidade' && e?.oraculo && (
-              <button type="button" className="mt-3 text-xs text-slate-400 underline cursor-pointer" onClick={() => { setOutra(null); setEstados((s) => { const n = { ...s }; delete n.compatibilidade; return n; }); }}>Comparar com outra pessoa</button>
-            )}
-          </article>
-        );
-      })}
+      {NOVOS_ORACULOS.filter((o) => estados[o.id]).map((o) => blocoDoOraculo(o))}
 
       <article data-testid="mensagem-final" className="rounded-2xl border-2 border-[#d4a937]/70 bg-gradient-to-b from-[#1c1206]/95 to-black/90 p-4 sm:p-5 shadow-[0_0_50px_-15px_rgba(245,214,122,0.8)]">
         <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-3">
@@ -325,7 +380,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
             <span className="grid place-items-center h-10 w-10 rounded-full border border-[#d4a937] text-[#f5d67a] text-lg font-black shrink-0">✶{'\uFE0E'}</span>
             <div>
               <h2 className="text-base sm:text-lg font-black text-[#f5d67a]">Mensagem final do Cigano</h2>
-              <p className="text-xs text-slate-400">Os 7 oráculos numa só história, para {primeiro}</p>
+              <p className="text-xs text-slate-400">Os oráculos numa só história, para {primeiro}</p>
             </div>
           </div>
           {final.status === 'pronto' && (
@@ -336,7 +391,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
           )}
         </header>
         {final.status === 'carregando' && (
-          <p className="flex items-center gap-2 text-sm text-[#f5d67a]">{seisProntos ? <><Loader2 className="w-4 h-4 animate-spin" /> O Cigano está unindo os 7 oráculos…</> : 'Aparece aqui quando os oráculos terminarem.'}</p>
+          <p className="flex items-center gap-2 text-sm text-[#f5d67a]">{seisProntos ? <><Loader2 className="w-4 h-4 animate-spin" /> O Cigano está unindo os oráculos…</> : 'Aparece aqui quando os oráculos terminarem.'}</p>
         )}
         {final.status === 'pronto' && final.leitura && <div className="text-[15px] leading-relaxed text-slate-100"><TextoComRotulos texto={final.leitura} /></div>}
         {final.status === 'erro' && (
