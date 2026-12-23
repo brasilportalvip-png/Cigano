@@ -1,5 +1,6 @@
 import { calculateCabala } from './cabalaEngine.js';
 export interface CabalaInput {
+  birthTime?: string | null;
   fullName: string;
   birthDate: string;
   question?: string;
@@ -161,7 +162,7 @@ export function buildCabalaSuprema(input: CabalaInput) {
   let anjoGuardiao = selecionarAnjo(nome, nascimento, pergunta);
   let sephirah = selecionarSephirah(nome, nascimento, pergunta);
   try {
-    const porData = calculateCabala(nascimento);
+    const porData = calculateCabala(nascimento, input.birthTime);
     anjoGuardiao = porData.guardianAngel.name;
     sephirah = SEPHIROT[Math.max(0, Math.min(SEPHIROT.length - 1, porData.sephirahNumber - 1))];
   } catch {

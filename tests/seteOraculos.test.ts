@@ -53,7 +53,7 @@ describe('Os 7 oráculos: dados calculados de verdade, sem inventar', () => {
   });
   it('Numerologia e Cabala trazem os números e o anjo do período', () => {
     const n = oraculoNumerologia(maria, NOW);
-    expect(n.fatos.find((f) => f.rotulo === 'Caminho de vida')!.valor).toBe('8');
+    expect(n.fatos.find((f) => f.rotulo === 'Destino (caminho de vida)')!.valor).toBe('8');
     expect(n.base).toMatch(/Idade atual: 41 anos/);
     const c = oraculoCabala(maria, NOW);
     expect(c.fatos[0].valor).toMatch(/^Melahel \(nº 23 dos 72\)/);
