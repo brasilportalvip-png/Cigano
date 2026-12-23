@@ -33,6 +33,38 @@ export const MODEL_CHAIN = [
   process.env.GEMINI_TERTIARY_MODEL?.trim() || 'gemini-3.6-flash',
 ];
 
+// Rede de segurança: se as variáveis da Vercel apontarem para um modelo
+// aposentado, os modelos estáveis padrão continuam sendo tentados.
+export const SAFETY_NET_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash'];
+
+export function runtimeModelChain(): string[] {
+  return Array.from(new Set([...MODEL_CHAIN, ...SAFETY_NET_MODELS].filter(Boolean)));
+}
+
+// Os modelos Gemini 3 "pensam" antes de responder e esse raciocínio consome o
+// mesmo limite de maxOutputTokens. Com o limite antigo (1800) o raciocínio
+// gastava tudo e a resposta voltava VAZIA (finishReason MAX_TOKENS) no
+// chat. Agora: raciocínio LOW
+// e folga extra no limite, só para o raciocínio.
+export const THINKING_HEADROOM_TOKENS = 6000;
+
+export function buildGenerationConfig(
+  systemInstruction: string,
+  temperature: number | undefined,
+  maxTokens: number | undefined,
+  withThinkingConfig: boolean
+): Record<string, unknown> {
+  const config: Record<string, unknown> = {
+    systemInstruction,
+    temperature: temperature ?? 0.8,
+    maxOutputTokens: (maxTokens ?? 1500) + THINKING_HEADROOM_TOKENS,
+  };
+  if (withThinkingConfig) {
+    config.thinkingConfig = { thinkingLevel: 'LOW' };
+  }
+  return config;
+}
+
 export interface GeminiCallParams {
   systemInstruction: string;
   userPrompt: string;

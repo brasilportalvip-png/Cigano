@@ -88,6 +88,9 @@
   "functions": {
     "api/cigano.ts": {
       "maxDuration": 300
+    },
+    "api/rag.ts": {
+      "maxDuration": 60
     }
   }
 }

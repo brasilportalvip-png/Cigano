@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Menu, X, Mic, MicOff, Send, Volume2, VolumeX, Plus, Trash2, MessageSquare, LogOut, BookOpen, History, Sparkles, Loader2, Download } from 'lucide-react';
+import { Menu, X, Brain, Mic, MicOff, Send, Volume2, VolumeX, Plus, Trash2, MessageSquare, LogOut, BookOpen, History, Sparkles, Loader2, Download } from 'lucide-react';
 import { useApp } from '../contexts/AppContext.js';
 import { cigano, ciganoChat, CiganoApiError, getToken, type ConsultaPublica, type DadosNatais, type ChatTurn, type ItemMapa } from '../cigano/client/api.js';
 import { prepararFala, speakFrocBrowser, speakFrocNeural, type FalaPronta, type SpeakHandle } from '../cigano/client/speaker.js';
@@ -409,7 +409,7 @@ export function Cigano() {
       else if (a.name === 'fazer_cruz') void fazerCruz();
       else if (a.name === 'tirar_pergunta') void tirarPergunta(a.pergunta);
       else if (a.name === 'pedir_dados_outra_pessoa') setOutraPara(a.pergunta);
-      else if (a.name === 'open_page') { if (a.page === 'interpretacoes') navigate('/interpretacoes'); else if (a.page === 'consultas') { void carregarConsultas(); setMenu(true); } else if (a.page === 'termos') navigate('/termos'); else if (a.page === 'privacidade') navigate('/privacidade'); }
+      else if (a.name === 'open_page') { if (a.page === 'interpretacoes') navigate('/interpretacoes'); else if (a.page === 'cerebro') navigate('/cerebro'); else if (a.page === 'consultas') { void carregarConsultas(); setMenu(true); } else if (a.page === 'termos') navigate('/termos'); else if (a.page === 'privacidade') navigate('/privacidade'); }
       else if (a.name === 'end_conversation') window.setTimeout(() => { pararOuvir(); }, 2500);
       // Dados ditados por voz: o site preenche sozinho, sem formulário.
       else if (a.name === 'registrar_dados_natais') {
@@ -771,6 +771,7 @@ export function Cigano() {
                 <nav className="py-1">
                   <button className={item} onClick={go(novaConsulta)} data-testid="menu-nova-consulta"><Sparkles className="w-4 h-4 text-[#d4a937]" /> Nova consulta</button>
                   <button className={item} onClick={go(novaConversa)} data-testid="menu-nova-conversa"><Plus className="w-4 h-4 text-emerald-400" /> Nova conversa</button>
+                  <button className={item} onClick={go(() => navigate('/cerebro'))} data-testid="menu-cerebro"><Brain className="w-4 h-4 text-[#d4a937]" /> Cérebro: os livros da casa</button>
                   <button className={item} onClick={go(() => navigate('/interpretacoes'))} data-testid="menu-interpretacoes"><BookOpen className="w-4 h-4 text-pink-400" /> Minhas interpretações das cartas</button>
                   <button className={item} onClick={go(alternarVoz)} data-testid="menu-audio">{voz ? <VolumeX className="w-4 h-4 text-pink-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />} {voz ? 'Desligar o áudio' : 'Ligar o áudio'}</button>
                   {!app.instalado && <button className={item} onClick={go(() => void instalarApp())} data-testid="menu-instalar"><Download className="w-4 h-4 text-[#d4a937]" /> Baixar como aplicativo</button>}

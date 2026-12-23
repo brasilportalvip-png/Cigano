@@ -1,11 +1,15 @@
 import type { Request, Response } from 'express';
 import { throwBuzios } from '../src/oraculos/buziosEngine.js';
 import crypto from 'crypto';
-import { requireAuth, type AuthenticatedRequest } from '../serverlib/middleware/auth.js';
+import type { AuthenticatedRequest } from '../serverlib/middleware/auth.js';
+import { exigirDono } from '../serverlib/middleware/dono.js';
 import { firestore } from '../serverlib/_firebaseAdmin.js';
 import { checkRateLimit } from '../serverlib/services/rateLimiter.js';
 import { getGeminiClient, MODEL_CHAIN } from '../serverlib/services/geminiService.js';
 import { trechoDoLivro } from '../serverlib/services/livrosCigano.js';
+import { livroDaConversa, livroDasCartas, livroDoOraculo, perguntasDoMapa, rawDosBuzios } from '../serverlib/services/livroDoCigano.js';
+import { getBookContext, oracleBookQuestions } from '../serverlib/services/bookContextService.js';
+import { ehNovo, prepararNovo } from '../src/cigano/novosOraculos.js';
 import { cleanSpeechText, createLiveTranscriptionToken, FROC_SPEECH_SAMPLE_RATE, synthesizeFrocSpeechStream } from '../serverlib/services/ciganoSpeech.js';
 import { BARALHO_CIGANO, comInterpretacoesDoDono, embaralharBaralho } from '../src/cigano/baralho.js';
 import { CARTAS_POR_JOGO, MAX_PERGUNTAS, montarAbertura, montarCruz, tirarCartas, type CartaCigano, type Tiragem } from '../src/cigano/metodo.js';
@@ -23,23 +27,6 @@ import { ORACULO_IDS, oraculoAstrologia, oraculoBuzios, oraculoCabala, oraculoCo
 export const CONSULTAS = 'cigano_consultas';
 export const CARTAS_DONO = 'cigano_cartas';
 const ID_RE = /^cg_[a-f0-9]{24}$/;
-
-function donoEmails(): string[] {
-  return String(process.env.CIGANO_DONO_EMAILS || '').toLowerCase().split(/[,;\s]+/).filter(Boolean);
-}
-
-/** Só o dono entra: admin verificado no servidor ou e-mail autorizado. */
-async function exigirDono(req: AuthenticatedRequest, res: Response): Promise<boolean> {
-  const ok = await requireAuth(req, res);
-  if (!ok) return false;
-  const email = String(req.user?.email || '').toLowerCase();
-  const dono = req.hasAdminClaim === true || req.user?.role === 'admin' || (!!email && donoEmails().includes(email));
-  if (!dono) {
-    res.status(403).json({ error: 'Acesso exclusivo do Cigano (dono).', code: 'DONO_REQUIRED' });
-    return false;
-  }
-  return true;
-}
 
 async function interpretacoesDoDono(): Promise<Record<string, Partial<CartaCigano>>> {
   try {
@@ -108,6 +95,14 @@ function etapaValida(raw: any): EtapaCigano {
   return { tipo: 'conversa' };
 }
 
+/** As cartas que a etapa vai ler. */
+function cartasDaEtapa(c: ConsultaCigano, etapa: EtapaCigano): CartaCigano[] {
+  const perguntas = c.tiragens.filter((t) => t.tipo === 'pergunta');
+  const t = etapa.tipo === 'pergunta' ? perguntas[etapa.indice - 1] : c.tiragens.find((x) => x.tipo === (etapa.tipo === 'abertura' ? 'abertura' : 'cruz'));
+  const montes = (t?.montes || []).filter((m) => !('posicao' in etapa) || !etapa.posicao || m.posicao === etapa.posicao);
+  return [...montes.flatMap((m) => m.cartas), ...(t?.cartas || [])];
+}
+
 async function chat(req: AuthenticatedRequest, res: Response) {
   const uid = req.user!.uid;
   const msgs = Array.isArray(req.body?.messages) ? req.body.messages.slice(-20) : [];
@@ -123,6 +118,13 @@ async function chat(req: AuthenticatedRequest, res: Response) {
   let textoConsulta = consulta
     ? consultaParaTexto(consulta)
     : dadosSoltos ? `MAPA NATAL DE ${dadosSoltos.fullName.toUpperCase()} (ainda sem cartas)\n${montarMapaNatal(dadosSoltos).resumo}` : null;
+  const ultima = String(msgs[msgs.length - 1].content);
+  // O que o livro da casa diz, conforme a etapa.
+  let livroCasa: Promise<string> = Promise.resolve('');
+  const natais = consulta?.dados || dadosSoltos;
+  if (etapa.tipo === 'conversa') livroCasa = livroDaConversa(ultima);
+  else if (etapa.tipo === 'apresentacao' && natais) livroCasa = getBookContext(perguntasDoMapa(natais, ['astrologia', 'numerologia', 'cabala']));
+  else if (consulta && ['abertura', 'monte', 'sintese_cruz', 'pergunta'].includes(etapa.tipo)) livroCasa = livroDasCartas(cartasDaEtapa(consulta, etapa));
   // Compatibilidade amorosa direta: compara os dois mapas sem precisar abrir a mesa.
   if (etapa.tipo === 'compatibilidade') {
     const casal = req.body?.casal || {};
@@ -130,6 +132,7 @@ async function chat(req: AuthenticatedRequest, res: Response) {
     const pessoa2 = limparDadosNatais(casal.b);
     if (!pessoa1 || !pessoa2) return res.status(400).json({ error: 'Para a compatibilidade preciso do nome e da data de nascimento das duas pessoas.' });
     const pergunta = String(casal.pergunta || 'Como é a compatibilidade desse casal?').slice(0, 300);
+    livroCasa = getBookContext([...perguntasDoMapa(pessoa1, ['astrologia']).slice(0, 2), ...perguntasDoMapa(pessoa2, ['astrologia']).slice(0, 2), { query: `amor casal união ${pergunta}`, take: 2 }]);
     textoConsulta = [
       `PERGUNTA DO DONO: ${pergunta}`,
       `MAPA NATAL DE ${pessoa1.fullName.toUpperCase()}\n${montarMapaNatal(pessoa1).resumo.slice(0, 7000)}`,
@@ -139,14 +142,17 @@ async function chat(req: AuthenticatedRequest, res: Response) {
   // Jogo de búzios de verdade: as 16 conchas são jogadas aqui, no servidor, antes da IA interpretar.
   if (etapa.tipo === 'buzios') {
     const jogo = throwBuzios();
+    livroCasa = getBookContext(oracleBookQuestions(rawDosBuzios(jogo.openCount), ultima.replace(/^\[[^\]]*\]\s*/, '').slice(0, 300)));
     const livro = jogo.openCount >= 1 ? await trechoDoLivro({ tipo: 'buzios', queda: jogo.openCount }) : '';
     const buzios = `BÚZIOS JOGADOS AGORA: ${jogo.openCount} abertos e ${jogo.closedCount} fechados — queda ${jogo.oduName}. Energia: ${jogo.oduEnergy} Conselho da queda: ${jogo.oduAdvice} Cuidado: ${jogo.oduShadow}${livro ? `\n\n${livro}` : ''}`;
     textoConsulta = textoConsulta ? `${textoConsulta}\n\n${buzios}` : buzios;
   }
   const ai: any = getGeminiClient();
-  if (!ai) return res.status(503).json({ error: 'O Cigano está sem conexão com a inteligência agora.' });
+  if (!ai) return res.status(503).json({ error: 'O Cigano está sem conexão agora.' });
 
+  const trechos = await livroCasa;
   const systemInstruction = promptDoCigano({
+    livro: trechos || null,
     nowMs: Date.now(),
     nomeDono: String(req.user?.fullName || '').split(' ')[0] || null,
     consulta: textoConsulta,
@@ -154,7 +160,8 @@ async function chat(req: AuthenticatedRequest, res: Response) {
     etapa,
   });
   const contents = msgs.map((m: any) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content) }] }));
-  const maxOutputTokens = etapa.tipo === 'conversa' ? 1200 : 2500;
+  // Folga para o raciocínio do modelo, que conta no mesmo limite.
+  const maxOutputTokens = (etapa.tipo === 'conversa' ? 1200 : 2500) + 4000;
 
   const send = sse(res);
   let buffer = '';
@@ -199,8 +206,11 @@ async function oraculo(req: AuthenticatedRequest, res: Response) {
   const outra = req.body?.outra ? limparDadosNatais(req.body.outra) : null;
   if (id === 'compatibilidade' && !outra) return res.status(400).json({ error: 'Para a compatibilidade preciso do nome e da data de nascimento da outra pessoa.' });
   const agora = Date.now();
+  const pergunta = String(req.body?.pergunta || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  const baralho = id === 'tarot' ? await baralhoDoDono() : [];
   const preparo: PreparoOraculo | null =
-    id === 'tarot' ? oraculoTarot(dados, await baralhoDoDono(), agora)
+    ehNovo(id) ? prepararNovo(id, dados, agora, pergunta)
+    : id === 'tarot' ? oraculoTarot(dados, baralho, agora)
       : id === 'astrologia' ? oraculoAstrologia(dados, agora)
         : id === 'numerologia' ? oraculoNumerologia(dados, agora)
           : id === 'cabala' ? oraculoCabala(dados, agora)
@@ -210,15 +220,18 @@ async function oraculo(req: AuthenticatedRequest, res: Response) {
   if (!preparo) return res.status(400).json({ error: 'Faltam dados para este oráculo.' });
   const publico = { id: preparo.id, titulo: preparo.titulo, fatos: preparo.fatos, jogo: preparo.jogo || null };
   const systemInstruction = promptOraculo(id, { nowMs: agora, nomeDono: String(req.user?.fullName || '').split(' ')[0] || null });
-  const livro = await trechoDoLivro(preparo.livro);
-  const r = await gerarLeitura(systemInstruction, `DADOS CALCULADOS DESTE ORÁCULO:\n${preparo.base}${livro ? `\n\n${livro}` : ''}\n\nEscreva agora a leitura completa.`, `oráculo ${id}`);
+  const [livro, casa] = await Promise.all([
+    trechoDoLivro(preparo.livro),
+    id === 'tarot' ? livroDasCartas(baralho.slice(0, preparo.fatos.length)) : livroDoOraculo(preparo, dados, outra, pergunta),
+  ]);
+  const r = await gerarLeitura(systemInstruction, `DADOS CALCULADOS DESTE ORÁCULO:\n${preparo.base}${casa ? `\n${casa}` : ''}${livro ? `\n\n${livro}` : ''}\n\nEscreva agora a leitura completa.`, `oráculo ${id}`);
   return res.json({ oraculo: publico, ...r });
 }
 
 /** Gera uma leitura longa com a corrente de modelos (cai para o próximo se um falhar). */
 async function gerarLeitura(systemInstruction: string, texto: string, rotulo: string): Promise<{ leitura: string | null; model?: string; erro?: string }> {
   const ai: any = getGeminiClient();
-  if (!ai) return { leitura: null, erro: 'O Cigano está sem conexão com a inteligência agora.' };
+  if (!ai) return { leitura: null, erro: 'O Cigano está sem conexão agora.' };
   const contents = [{ role: 'user', parts: [{ text: texto }] }];
   const inicio = Date.now();
   for (const candidate of MODEL_CHAIN) {
@@ -227,7 +240,7 @@ async function gerarLeitura(systemInstruction: string, texto: string, rotulo: st
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.min(140_000, resta));
     try {
-      const r: any = await ai.models.generateContent({ model: candidate, contents, config: { systemInstruction, temperature: 0.85, maxOutputTokens: 8000, abortSignal: controller.signal } });
+      const r: any = await ai.models.generateContent({ model: candidate, contents, config: { systemInstruction, temperature: 0.85, maxOutputTokens: 12000, abortSignal: controller.signal } });
       clearTimeout(timer);
       const leitura = String(r?.text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
       if (leitura.length > 200) return { leitura, model: candidate };
@@ -244,7 +257,7 @@ async function mensagem(req: AuthenticatedRequest, res: Response) {
   const dados = limparDadosNatais(req.body?.dados);
   if (!dados) return res.status(400).json({ error: 'Confira nome completo e data de nascimento.' });
   const leituras = (Array.isArray(req.body?.leituras) ? req.body.leituras : [])
-    .slice(0, 8)
+    .slice(0, 17)
     .map((l: any) => ({ titulo: String(l?.titulo || '').slice(0, 60), leitura: String(l?.leitura || '').slice(0, 12_000) }))
     .filter((l: any) => l.titulo && l.leitura.length > 100);
   if (leituras.length < 3) return res.status(400).json({ error: 'Espere os oráculos terminarem de ler antes da mensagem final.' });
@@ -286,7 +299,7 @@ export default async function handler(req: AuthenticatedRequest, res: Response) 
   try {
     if (!(await exigirDono(req, res))) return;
     const uid = req.user!.uid;
-    const limite = await checkRateLimit(`cigano:${uid}:${o}`, o === 'fala' ? 120 : o === 'oraculo' || o === 'mensagem' ? 30 : 60, 60_000);
+    const limite = await checkRateLimit(`cigano:${uid}:${o}`, o === 'fala' ? 120 : 60, 60_000);
     if (!limite.allowed) return res.status(429).json({ error: 'Muitas ações em sequência. Aguarde alguns segundos.' });
 
     if (req.method === 'GET') {
