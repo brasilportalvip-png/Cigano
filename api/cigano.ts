@@ -261,12 +261,16 @@ async function oraculo(req: AuthenticatedRequest, res: Response) {
   return res.json({ oraculo: publico, ...r, livro: { paginas: casa.paginas, falhou: false, versao: VERSAO_LEITURA } });
 }
 
+/** Português normal tem perto de 40 acentos a cada mil letras; texto sem acento tem quase nenhum. */
+export const semAcentos = (t: string) => t.length > 600 && (t.match(/[áàâãéêíóôõúç]/gi)?.length || 0) / t.length < 0.012;
+
 /** Gera uma leitura longa com a corrente de modelos (cai para o próximo se um falhar). */
 async function gerarLeitura(systemInstruction: string, texto: string, rotulo: string): Promise<{ leitura: string | null; model?: string; erro?: string }> {
   const ai: any = getGeminiClient();
   if (!ai) return { leitura: null, erro: 'O Cigano está sem conexão agora.' };
   const contents = [{ role: 'user', parts: [{ text: texto }] }];
   const inicio = Date.now();
+  let reserva: { leitura: string; model: string } | null = null;
   for (const candidate of MODEL_CHAIN) {
     const resta = 270_000 - (Date.now() - inicio); // a Vercel corta em 300 s
     if (resta < 30_000) break;
@@ -276,12 +280,16 @@ async function gerarLeitura(systemInstruction: string, texto: string, rotulo: st
       const r: any = await ai.models.generateContent({ model: candidate, contents, config: { systemInstruction, temperature: 0.85, maxOutputTokens: 12000, abortSignal: controller.signal } });
       clearTimeout(timer);
       const leitura = String(r?.text || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
-      if (leitura.length > 200) return { leitura, model: candidate };
+      if (leitura.length > 200) {
+        if (!semAcentos(leitura)) return { leitura, model: candidate };
+        reserva ||= { leitura, model: candidate }; // saiu sem acento: tenta outro antes de aceitar
+      }
     } catch (err: any) {
       clearTimeout(timer);
       console.warn('[Cigano]', rotulo, candidate, String(err?.message || err).slice(0, 160));
     }
   }
+  if (reserva) return reserva;
   return { leitura: null, erro: 'A leitura não veio agora. Toque em "Ler de novo".' };
 }
 
