@@ -15,7 +15,7 @@ vi.mock('../serverlib/services/bookContextService.js', async (original) => ({
   getBookContext: async (q: any[], _id?: string, status?: any) => { h.buscas.push(q); if (status) status.falhou = h.falhar; if (h.falhar) return ''; return q.length ? `\n1. [Livro | p. 1]: "${h.livro} ${q[0].query}"` : ''; },
 }));
 
-import cigano from '../api/cigano.js';
+import cigano, { semAcentos } from '../api/cigano.js';
 import rag from '../api/rag.js';
 import { NOVOS_ORACULOS, TODOS_ORACULOS, consultaCompleta } from '../src/cigano/copiaConsulta.js';
 import { sanitizarAcoes } from '../src/cigano/persona.js';
@@ -166,4 +166,10 @@ describe('Ler de novo o mesmo jogo', () => {
     expect(lugarDoLivro('Família: x. Ocupa o 37º lugar na ordem fixa de Ọ̀rúnmìlà.')).toBe(37);
     expect(lugarDoLivro('nada')).toBe(0);
   });
+});
+
+it('leitura sem acentos é reconhecida', () => {
+  expect(semAcentos('Voce chega a esta mesa com os bracos cruzados sobre o peito, e a sua vida nao anda. '.repeat(12))).toBe(true);
+  expect(semAcentos('Você chega a esta mesa com os braços cruzados sobre o peito, e a sua vida não anda. '.repeat(12))).toBe(false);
+  expect(semAcentos('Sim.')).toBe(false);
 });

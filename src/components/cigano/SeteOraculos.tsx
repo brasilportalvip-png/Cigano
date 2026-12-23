@@ -21,6 +21,8 @@ const chaveDe = (d: DadosNatais) => `cigano7:${d.fullName}|${d.birthDate}|${d.bi
 
 /** Versão da leitura que o servidor escreve hoje (VERSAO_LEITURA em api/cigano.ts). */
 const VERSAO_LEITURA = 3;
+/** As mensagens finais guardadas antes disto podiam ter saído de leituras antigas: não são mais usadas. */
+const CHAVE_FINAL = ':final:livro';
 /** Os três que sorteiam e podem ser relidos com o mesmo jogo. */
 const RELE_MESMO_JOGO = new Set(['tarot', 'odu', 'buzios']);
 /** Leitura guardada de antes das correções do livro: é refeita sozinha, com o mesmo jogo. */
@@ -238,7 +240,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
       const r = await cigano.mensagemFinal(alvo, leituras);
       if (atual.current !== alvo) return;
       setFinal(r.leitura ? { status: 'pronto', leitura: r.leitura } : { status: 'erro', erro: r.erro });
-      if (r.leitura) try { localStorage.setItem(`${chaveDe(alvo)}:final`, r.leitura); } catch { /* ignora */ }
+      if (r.leitura) try { localStorage.setItem(`${chaveDe(alvo)}${CHAVE_FINAL}`, r.leitura); } catch { /* ignora */ }
     } catch (e: any) {
       if (atual.current === alvo) setFinal({ status: 'erro', erro: e?.message || 'Não deu agora.' });
     }
@@ -252,7 +254,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
     const antigas = SETE.filter((o) => o.id !== 'compatibilidade' && leituraAntiga(salvos[o.id]));
     let fin: string | null = null;
     // Se alguma leitura vai ser refeita pelo livro, a mensagem final também é escrita de novo.
-    try { fin = antigas.length ? null : localStorage.getItem(`${chaveDe(dados)}:final`); } catch { /* sem armazenamento */ }
+    try { fin = antigas.length ? null : localStorage.getItem(`${chaveDe(dados)}${CHAVE_FINAL}`); } catch { /* sem armazenamento */ }
     setFinal(fin ? { status: 'pronto', leitura: fin } : { status: 'carregando' });
     for (const o of SETE) {
       if (o.id === 'compatibilidade') continue;
@@ -262,7 +264,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
   }, [dados.fullName, dados.birthDate, dados.birthTime, dados.birthPlace, ler]);
 
   // A mensagem final sai sozinha quando os 6 oráculos da pessoa terminam
-  const seisProntos = SETE.filter((o) => o.id !== 'compatibilidade').every((o) => estados[o.id] && estados[o.id].status !== 'carregando');
+  const seisProntos = SETE.filter((o) => o.id !== 'compatibilidade').every((o) => estados[o.id] && estados[o.id].status !== 'carregando' && !leituraAntiga(estados[o.id]));
   const algumPronto = SETE.some((o) => estados[o.id]?.status === 'pronto');
   const pedidoFinal = useRef('');
   useEffect(() => {
@@ -277,7 +279,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
   const copiarTudo = () => consultaCompleta(dados, estados, final.status === 'pronto' ? final.leitura || null : null);
   const tudoPronto = seisProntos && final.status === 'pronto';
   const jogarTudo = () => {
-    try { localStorage.removeItem(`${chaveDe(dados)}:final`); } catch { /* ignora */ }
+    try { localStorage.removeItem(`${chaveDe(dados)}${CHAVE_FINAL}`); } catch { /* ignora */ }
     pedidoFinal.current = '';
     setFinal({ status: 'carregando' });
     for (const o of SETE) if (o.id !== 'compatibilidade') void ler(o.id);
