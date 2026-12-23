@@ -20,8 +20,8 @@ export const NOVOS_ORACULOS = [
   { id: 'anjos', titulo: 'Os 72 Anjos', subtitulo: 'O anjo do nascimento e o mensageiro de agora', simbolo: '☆', sorteio: true },
   { id: 'daimons', titulo: 'Os 72 Daimons', subtitulo: 'O espírito da Goetia e o anjo que o governa', simbolo: '⛧', sorteio: true },
   { id: 'lua_ceu', titulo: 'Lua e Céu de Agora', subtitulo: 'A fase da Lua e os planetas neste momento', simbolo: '☾', sorteio: false },
-  { id: 'moedas', titulo: 'As Três Moedas', subtitulo: 'Resposta rápida: cara ou coroa', simbolo: '◐', sorteio: true },
-  { id: 'dados', titulo: 'Os Três Dados', subtitulo: 'A soma e o desenho dos dados', simbolo: '⚄', sorteio: true },
+  { id: 'moedas', titulo: 'As Três Moedas', subtitulo: 'Seis jogadas: um dos 64 hexagramas', simbolo: '◐', sorteio: true },
+  { id: 'dados', titulo: 'Os Três Dados', subtitulo: 'A soma, pelos antigos livros de sorte', simbolo: '⚄', sorteio: true },
 ] as const;
 export type NovoOraculoId = (typeof NOVOS_ORACULOS)[number]['id'];
 export const TODOS_ORACULOS = [...SETE, ...NOVOS_ORACULOS];
@@ -35,8 +35,8 @@ export const ESTRUTURA_NOVOS: Record<NovoOraculoId, string> = {
   anjos: 'Blocos: "Resposta:" (só se houver pergunta), "Seu anjo de nascimento:" (não muda: o dom, a influência boa e a contrária, como o livro traz), "O mensageiro de agora:" (saiu para este momento: o que veio dizer), "Como pedir ajuda:" (o que o livro ensina) e "Despertar:".',
   daimons: 'Blocos: "Resposta:" (só se houver pergunta), "Quem se apresentou:" (título, legiões, como aparece e o que o livro lhe atribui), "O recado:" (ligado à vida da pessoa), "O cuidado:", "O anjo que governa:" (o anjo de mesmo número, com a influência boa e a contrária) e "Despertar:". Sem ensinar pacto nem evocação.',
   lua_ceu: 'Blocos: "Resposta:" (só se houver pergunta), "A Lua de agora:" (fase e signo), "O que o momento favorece:", "O que pede espera:", "Os planetas:" (só os que pesam, com os retrógrados), "Próximas luas:" (com as datas dos dados) e "Despertar:". Ligue ao nascimento da pessoa só pelo que vier nos dados.',
-  moedas: 'Blocos curtos: "Resposta:" (direta), "O que as moedas mostram:", "Conselho:" e "Despertar:".',
-  dados: 'Blocos curtos: "Resposta:" (direta, se houver pergunta), "O que os dados mostram:" (cada dado e a soma), "Conselho:" e "Despertar:".',
+  moedas: 'Blocos: "Resposta:" (só se houver pergunta), "O hexagrama:" (número, nome e o sentido que o livro traz), "As linhas que mudaram:" (só se houver: a frase de cada uma, como o livro traz), "Para onde caminha:" (só se houver segundo hexagrama), "Conselho:" e "Despertar:".',
+  dados: 'Blocos curtos: "Resposta:" (direta, se houver pergunta), "O que os dados mostram:" (a soma, o sentido dela na tabela e, se houver, o número repetido), "Conselho:" e "Despertar:".',
 };
 
 export type EstadoOraculo = { status: 'carregando' | 'pronto' | 'erro'; oraculo?: OraculoPublico; leitura?: string | null; erro?: string; livro?: { paginas: string[]; falhou: boolean; versao?: number } };
