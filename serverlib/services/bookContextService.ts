@@ -25,7 +25,7 @@ export interface BookQuestion {
   onlyOdus?: string[];
 }
 
-const TIMEOUT_MS = 9_000;
+const TIMEOUT_MS = 20_000; // aqui a leitura nunca sai sem o livro só por pressa
 const MAX_QUESTIONS = 20; // a consulta completa junta todos os jogos
 const MAX_PASSAGES = 30;
 const PASSAGE_CHARS = 1_800; // o fragmento inteiro, sem cortar o livro
@@ -296,7 +296,8 @@ async function wholeEntries(hits: RagSearchHit[], entry: RegExp): Promise<RagSea
 
 const search = (query: string, limit: number) => (isCloudBrain() ? cloudQuery : deepQuery)({ query, limit, useAiSynthesis: false, fullText: true });
 
-export async function getBookContext(questions: BookQuestion[], correlationId?: string): Promise<string> {
+export async function getBookContext(questions: BookQuestion[], correlationId?: string, status?: { falhou: boolean }): Promise<string> {
+  if (status) status.falhou = false;
   if (questions.length === 0 || (!isCloudBrain() && loadCatalog().length === 0)) return '';
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -320,6 +321,7 @@ export async function getBookContext(questions: BookQuestion[], correlationId?: 
       ...unique.map((h, i) => `${i + 1}. ${h.citationLabel}: "${h.text}"`),
     ].join('\n');
   } catch (err) {
+    if (status) status.falhou = true;
     logger.warn('Books unavailable; continuing without them', { error: String(err).slice(0, 300) }, correlationId);
     return '';
   } finally {

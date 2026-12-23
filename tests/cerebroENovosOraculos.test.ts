@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ textos: [] as string[], prompts: [] as string[], buscas: [] as any[], livro: 'TRECHO-DO-LIVRO' }));
+const h = vi.hoisted(() => ({ textos: [] as string[], prompts: [] as string[], buscas: [] as any[], livro: 'TRECHO-DO-LIVRO', falhar: false }));
 vi.mock('../serverlib/services/geminiService.js', () => ({
   MODEL_CHAIN: ['modelo-teste'],
   getGeminiClient: () => ({
@@ -12,14 +12,14 @@ vi.mock('../serverlib/services/geminiService.js', () => ({
 }));
 vi.mock('../serverlib/services/bookContextService.js', async (original) => ({
   ...(await original<any>()),
-  getBookContext: async (q: any[]) => { h.buscas.push(q); return q.length ? `\n1. [Livro | p. 1]: "${h.livro} ${q[0].query}"` : ''; },
+  getBookContext: async (q: any[], _id?: string, status?: any) => { h.buscas.push(q); if (status) status.falhou = h.falhar; if (h.falhar) return ''; return q.length ? `\n1. [Livro | p. 1]: "${h.livro} ${q[0].query}"` : ''; },
 }));
 
 import cigano from '../api/cigano.js';
 import rag from '../api/rag.js';
 import { NOVOS_ORACULOS, TODOS_ORACULOS, consultaCompleta } from '../src/cigano/copiaConsulta.js';
 import { sanitizarAcoes } from '../src/cigano/persona.js';
-import { perguntasDoOraculo } from '../serverlib/services/livroDoCigano.js';
+import { comOrixasDoLivro, perguntasDoOraculo } from '../serverlib/services/livroDoCigano.js';
 import { prepararNovo } from '../src/cigano/novosOraculos.js';
 
 const PESSOA = { fullName: 'Maria das Graças Souza', birthDate: '1979-03-21', birthTime: '06:15' };
@@ -29,7 +29,7 @@ async function chamar(fn: any, query: any, body?: any, token = 'test_token_admin
   await fn({ method: body ? 'POST' : 'GET', query, body: body || {}, headers: token ? { authorization: `Bearer ${token}` } : {}, socket: { remoteAddress: '127.0.0.1' } }, res);
   return out;
 }
-beforeEach(() => { h.textos.length = 0; h.prompts.length = 0; h.buscas.length = 0; });
+beforeEach(() => { h.textos.length = 0; h.prompts.length = 0; h.buscas.length = 0; h.falhar = false; });
 
 describe('Cérebro: só o dono', () => {
   it.each(['catalog', 'search', 'import', 'status', 'reset', 'delete'])('%s recusa visitante e conta comum', async (action) => {
@@ -76,4 +76,45 @@ it('a cópia leva os oráculos extras depois dos sete', () => {
   const t = consultaCompleta(PESSOA as any, { tarot: e('Tarô'), anjos: e('Anjos') }, null);
   expect(t).toContain('CONSULTA DOS ORÁCULOS');
   expect(t.indexOf('OS 72 ANJOS')).toBeGreaterThan(t.indexOf('TARÔ DE THOTH'));
+});
+
+describe('Nada responde sem o livro', () => {
+  it('se o livro não abre, tenta de novo e não escreve leitura nem mensagem final', async () => {
+    h.falhar = true;
+    const r = await chamar(cigano, { op: 'oraculo' }, { id: 'anjos', dados: PESSOA });
+    expect(r.data).toMatchObject({ leitura: null, erro: expect.stringContaining('O livro não abriu') });
+    expect(h.buscas).toHaveLength(2);
+    expect(h.textos).toHaveLength(0);
+    const leituras = ['A', 'B', 'C'].map((titulo) => ({ titulo, leitura: 'x'.repeat(200) }));
+    expect((await chamar(cigano, { op: 'mensagem' }, { dados: PESSOA, leituras })).data.leitura).toBeNull();
+    const c = await chamar(cigano, { op: 'chat' }, { etapa: { tipo: 'conversa' }, messages: [{ role: 'user', content: 'odu odi' }] });
+    expect(h.prompts[0]).toContain('O LIVRO DA CASA NÃO ABRIU AGORA');
+    expect(c.text).toContain('"falhou":true');
+  });
+  it('mostra as páginas usadas e avisa quando o livro não tem o assunto', async () => {
+    const r = await chamar(cigano, { op: 'oraculo' }, { id: 'anjos', dados: PESSOA });
+    expect(r.data.livro).toEqual({ paginas: ['1'], falhou: false });
+    await chamar(cigano, { op: 'chat' }, { etapa: { tipo: 'conversa' }, messages: [{ role: 'user', content: 'boa tarde' }] });
+    expect(h.prompts[0]).toContain('NÃO TROUXE TRECHO');
+  });
+  it('mensagem final e casal levam o mapa das pessoas pelo livro', async () => {
+    const leituras = ['A', 'B', 'C'].map((titulo) => ({ titulo, leitura: 'x'.repeat(200) }));
+    await chamar(cigano, { op: 'mensagem' }, { dados: PESSOA, leituras });
+    expect(h.textos[0]).toContain('O MAPA DA PESSOA NO LIVRO DA CASA');
+    h.buscas.length = 0;
+    await chamar(cigano, { op: 'oraculo' }, { id: 'compatibilidade', dados: PESSOA, outra: { fullName: 'José Pereira', birthDate: '1975-11-02' } });
+    expect(h.buscas[0].filter((q: any) => q.line)).toHaveLength(2); // o anjo de cada um
+  });
+  it('a conversa recebe os oráculos da tela', async () => {
+    await chamar(cigano, { op: 'chat' }, { etapa: { tipo: 'conversa' }, pessoa: PESSOA, oraculos: [{ titulo: 'Os 72 Anjos', fatos: 'Mensageiro: Yezalel', leitura: 'Veio falar de paz.' }], messages: [{ role: 'user', content: 'fala mais do mensageiro' }] });
+    expect(h.prompts[0]).toContain('ORÁCULOS JÁ ABERTOS NA TELA PARA MARIA DAS GRAÇAS SOUZA');
+    expect(h.prompts[0]).toContain('Veio falar de paz.');
+  });
+  it('os orixás da queda na tela e na leitura são os do livro', () => {
+    const p = prepararNovo('buzios_completo', PESSOA as any, Date.now(), '');
+    const [a, b] = (p.jogo as any).quedas.map((q: any) => q.abertos);
+    const n = comOrixasDoLivro(p, `1. "• Abertos: ${a}. Orixás: Orixá Um. • Fala"\n2. "• Abertos: ${b}. Orixás: ${a === b ? 'Orixá Um' : 'Orixá Dois'}. • Fala"`);
+    expect(n.fatos[0].detalhe).toContain('Orixá Um');
+    expect(n.base).toContain(`Orixás: ${a === b ? 'Orixá Um' : 'Orixá Dois'}`);
+  });
 });
