@@ -19,7 +19,7 @@ import cigano from '../api/cigano.js';
 import rag from '../api/rag.js';
 import { NOVOS_ORACULOS, TODOS_ORACULOS, consultaCompleta } from '../src/cigano/copiaConsulta.js';
 import { sanitizarAcoes } from '../src/cigano/persona.js';
-import { comOrixasDoLivro, coresDoLivro, forcasDoLivro, perguntasDoOraculo } from '../serverlib/services/livroDoCigano.js';
+import { comOrixasDoLivro, coresDoLivro, forcasDoLivro, lugarDoLivro, perguntasDoOraculo } from '../serverlib/services/livroDoCigano.js';
 import { prepararNovo } from '../src/cigano/novosOraculos.js';
 
 const PESSOA = { fullName: 'Maria das Graças Souza', birthDate: '1979-03-21', birthTime: '06:15' };
@@ -93,7 +93,7 @@ describe('Nada responde sem o livro', () => {
   });
   it('mostra as páginas usadas e avisa quando o livro não tem o assunto', async () => {
     const r = await chamar(cigano, { op: 'oraculo' }, { id: 'anjos', dados: PESSOA });
-    expect(r.data.livro).toEqual({ paginas: ['1'], falhou: false });
+    expect(r.data.livro).toEqual({ paginas: ['1'], falhou: false, versao: 3 });
     await chamar(cigano, { op: 'chat' }, { etapa: { tipo: 'conversa' }, messages: [{ role: 'user', content: 'boa tarde' }] });
     expect(h.prompts[0]).toContain('NÃO TROUXE TRECHO');
   });
@@ -146,5 +146,24 @@ describe('Os avisos do livro saem inteiros, com o caminho', () => {
     }
     expect(AVISOS_DO_LIVRO).toContain('Aviso não é sentença');
     expect(textos.at(-1)).toContain('CVV 188');
+  });
+});
+
+describe('Ler de novo o mesmo jogo', () => {
+  it.each(['tarot', 'odu', 'buzios'])('%s: a leitura é nova, o jogo é o mesmo', async (id) => {
+    const um = await chamar(cigano, { op: 'oraculo' }, { id, dados: PESSOA });
+    for (let i = 0; i < 3; i += 1) {
+      const outro = await chamar(cigano, { op: 'oraculo' }, { id, dados: PESSOA, jogo: um.data.oraculo.jogo });
+      expect(outro.data.oraculo).toEqual(um.data.oraculo);
+    }
+  });
+  it('jogo adulterado é recusado', async () => {
+    for (const [id, jogo] of [['buzios', { tipo: 'buzios', conchas: [true] }], ['odu', { tipo: 'opele', jogo: { marcas: [9] } }], ['tarot', { tipo: 'cartas', cartas: [{ id: 'x' }] }], ['anjos', { tipo: 'pecas' }]] as const) {
+      expect((await chamar(cigano, { op: 'oraculo' }, { id, dados: PESSOA, jogo })).status).toBe(400);
+    }
+  });
+  it('o lugar do odù é o do livro', () => {
+    expect(lugarDoLivro('Família: x. Ocupa o 37º lugar na ordem fixa de Ọ̀rúnmìlà.')).toBe(37);
+    expect(lugarDoLivro('nada')).toBe(0);
   });
 });

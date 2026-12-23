@@ -133,6 +133,12 @@ export function forcasDoLivro(texto: string): string {
   return /Orixás e forças: ([^"\n]+?)(?:\.(?=\s|")|"|$)/.exec(texto)?.[1].trim() || '';
 }
 
+/** O lugar do odù na ordem de Ọ̀rúnmìlà, pelo capítulo dele. */
+export function lugarDoLivro(texto: string): number {
+  const n = Number(/Ocupa o (\d+)º lugar na ordem/.exec(texto)?.[1] || 0);
+  return n >= 1 && n <= 256 ? n : 0;
+}
+
 /** As cores da queda, como o livro escreve. */
 export function coresDoLivro(texto: string): string {
   return /(?:As suas cores são|A sua cor é) (?:sempre )?([^.;"]+)/.exec(texto)?.[1].replace(/, que ele representa/, '').trim() || '';
@@ -141,6 +147,11 @@ export function coresDoLivro(texto: string): string {
 export function comOrixasDoLivro(p: PreparoOraculo, texto: string): PreparoOraculo {
   if (p.jogo?.tipo === 'opele') {
     const forcas = forcasDoLivro(texto);
+    const lugar = lugarDoLivro(texto);
+    if (lugar && lugar !== p.jogo.jogo.numero) {
+      const antigo = p.jogo.jogo.numero;
+      p = { ...p, jogo: { ...p.jogo, jogo: { ...p.jogo.jogo, numero: lugar } }, base: p.base.replace(`caminho ${antigo} dos 256`, `${lugar}º lugar na ordem dos 256`), fatos: p.fatos.map((x) => (x.rotulo === 'Opelê lançado agora' ? { ...x, detalhe: `${lugar}º lugar na ordem dos 256` } : x)) };
+    }
     if (!forcas) return p;
     return { ...p, fatos: p.fatos.map((f) => (f.rotulo === 'Orixás e forças' ? { ...f, valor: forcas } : f)), base: `${p.base.replace(/^\s*orixás e forças: .*\n?/gm, '')}\nOrixás e forças deste odù (pelo livro): ${forcas}` };
   }
