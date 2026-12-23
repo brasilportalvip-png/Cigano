@@ -31,7 +31,7 @@ function cortar(texto: string): string {
 
 const AVISO = 'Use este trecho como a base da leitura: escreva com as suas palavras, sem copiar frases inteiras. '
   + 'Se o trecho traz ebó, cite o ebó como o livro indica, dizendo que vem do livro e que deve ser feito por babalawo ou zelador de confiança. '
-  + 'Mesmo que o livro fale, nunca anuncie morte, doença grave ou feitiço: transforme isso em cuidado e proteção.';
+  + 'Se o livro trouxer aviso (morte, doença, feitiço, traição), dê o aviso como recado do jogo e o caminho para cuidar dele, sem afirmar como fato certo.';
 
 export function trechoDoLivroIfa(livros: LivrosCigano, direita: number, esquerda: number, orixas?: string[]): string {
   const s = livros.ifa?.[`${direita}-${esquerda}`];

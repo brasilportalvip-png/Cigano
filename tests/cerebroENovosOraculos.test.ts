@@ -133,3 +133,18 @@ describe('A tela mostra o que o livro diz', () => {
     expect(b.data.oraculo.fatos[0].valor).toBe('Habuhiah (nº 68)');
   });
 });
+
+describe('Os avisos do livro saem inteiros, com o caminho', () => {
+  it('todo oráculo, a mensagem final e a conversa têm a regra, e a antiga saiu', async () => {
+    const { promptOraculo, promptMensagemFinal } = await import('../src/cigano/seteOraculos.js');
+    const { AVISOS_DO_LIVRO, promptDoCigano } = await import('../src/cigano/persona.js');
+    const p = { nowMs: Date.now(), nomeDono: null };
+    const textos = [...TODOS_ORACULOS.map((o) => promptOraculo(o.id as any, p)), promptMensagemFinal(p), promptDoCigano({ nowMs: p.nowMs, etapa: { tipo: 'conversa' } })];
+    for (const t of textos) {
+      expect(t).toContain(AVISOS_DO_LIVRO);
+      expect(t).not.toMatch(/não diga que alguém fez trabalho|Não preveja morte|Não assuste/);
+    }
+    expect(AVISOS_DO_LIVRO).toContain('Aviso não é sentença');
+    expect(textos.at(-1)).toContain('CVV 188');
+  });
+});
