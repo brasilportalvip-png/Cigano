@@ -57,6 +57,27 @@ export const CASAS_TAROT = [
 
 const nn = (v: any) => (v == null || v === '' ? '—' : String(v));
 
+/** Refaz o MESMO jogo que já saiu (a leitura é nova, o jogo não muda). Null quando os dados não conferem. */
+export function repetirJogo(id: string, jogo: any, dados: DadosNatais, baralho: CartaCigano[], nowMs: number): PreparoOraculo | null {
+  if (id === 'tarot' && jogo?.tipo === 'cartas' && Array.isArray(jogo.cartas)) {
+    const cartas = jogo.cartas.slice(0, CASAS_TAROT.length).map((c: any) => baralho.find((b) => b.id === c?.id));
+    return cartas.length === CASAS_TAROT.length && cartas.every(Boolean) && new Set(cartas).size === cartas.length ? oraculoTarot(dados, cartas as CartaCigano[], nowMs) : null;
+  }
+  if (id === 'odu' && jogo?.tipo === 'opele') {
+    const m = jogo.jogo?.marcas;
+    if (!Array.isArray(m) || m.length !== 8 || !m.every((x: any) => x === 1 || x === 2)) return null;
+    let i = 0;
+    return oraculoOdu(dados, nowMs, () => m[i++] - 1);
+  }
+  if (id === 'buzios' && jogo?.tipo === 'buzios') {
+    const c = jogo.conchas;
+    if (!Array.isArray(c) || c.length !== 16 || !c.every((x: any) => typeof x === 'boolean')) return null;
+    let i = 0;
+    return oraculoBuzios(dados, nowMs, () => (c[i++] ? 1 : 0));
+  }
+  return null;
+}
+
 function idade(birthDate: string, nowMs: number): number {
   const [y, m, d] = birthDate.split('-').map(Number);
   const hoje = new Date(nowMs - 3 * 3_600_000);
@@ -317,6 +338,7 @@ const REGRAS = `REGRAS DE OURO
 - Use SOMENTE os dados calculados que vêm abaixo e os trechos dos livros, quando vierem. O sentido é o dos TRECHOS DOS LIVROS DA CASA: se o significado pronto discordar do livro, vale o livro. Traga para a leitura o que o livro ensina, com as suas palavras. Nunca invente signo, grau, casa, número, carta, anjo, odù, queda, orixá ou ebó. Se faltar um dado (hora, cidade), diga com naturalidade o que ele mostraria.
 - Reza, oração, vela, banho, oferenda, cor e qualquer ritual: só o que estiver escrito nos trechos do livro. Se o livro não trouxer, o passo prático é de atitude (uma conversa, uma decisão, um hábito), nunca um ritual criado por você.
 - Fale DIRETAMENTE com a pessoa, de "você", chamando pelo primeiro nome de vez em quando. Esta leitura será enviada a ela.
+- Tudo aqui é real: nunca escreva "simbólico", "simbolicamente", "símbolo", "metáfora" nem palavra parecida para falar de carta, odù, orixá, anjo, morte ou renascimento.
 - Português do Brasil muito fácil: frases curtas, palavras do dia a dia. Quando usar um termo da tradição (odù, sephirah, Méjì, ascendente), explique em poucas palavras na mesma frase. Quem nunca estudou entende; quem estuda reconhece a tradição.
 - PROFUNDO e PESSOAL: fale da vida real (infância, família, amor, dinheiro, trabalho, amizades, fé), do que ela provavelmente viveu, sente e esconde. Nada de frase genérica que serviria para qualquer um.
 - Faça a pessoa parar e pensar: mostre por que as coisas acontecem, o padrão que se repete, onde errou e onde vai acertar, com quem pode contar. Mostre que antes de nascer já havia um caminho e um aprendizado escritos, e que a espiritualidade cobra o alinhamento com esse destino. Toque a alma e desperte a vontade de mudar.

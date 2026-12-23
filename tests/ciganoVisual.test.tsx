@@ -95,12 +95,13 @@ describe('Leituras: o sentido completo, sem ficar falando o nome das cartas', ()
   });
 });
 
-describe('Leitura guardada com o anjo antigo', () => {
-  it('é reconhecida e lida de novo; a nova fica', async () => {
-    const { anjoAntigo } = await import('../src/components/cigano/SeteOraculos.js');
-    const e = (detalhe: string): any => ({ cabala: { status: 'pronto', oraculo: { fatos: [{ rotulo: 'Anjo guardião', valor: 'x', detalhe }] } } });
-    expect(anjoAntigo(e('período 20 a 24 de Fevereiro'))).toBe(true);
-    expect(anjoAntigo(e('5° a 10° de Peixes · 23/02 a 28/02'))).toBe(false);
-    expect(anjoAntigo({})).toBe(false);
+describe('Leitura guardada de antes do livro', () => {
+  it('é reconhecida para ser refeita; a nova fica', async () => {
+    const { leituraAntiga } = await import('../src/components/cigano/SeteOraculos.js');
+    const e = (livro?: any): any => ({ status: 'pronto', leitura: 'x', oraculo: { fatos: [] }, livro });
+    expect(leituraAntiga(e())).toBe(true);
+    expect(leituraAntiga(e({ paginas: ['1'], falhou: false }))).toBe(true);
+    expect(leituraAntiga(e({ paginas: ['1'], falhou: false, versao: 3 }))).toBe(false);
+    expect(leituraAntiga(undefined)).toBe(false);
   });
 });

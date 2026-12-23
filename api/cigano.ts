@@ -16,7 +16,7 @@ import { CARTAS_POR_JOGO, MAX_PERGUNTAS, montarAbertura, montarCruz, tirarCartas
 import { compararDadosNatais, limparDadosNatais, montarMapaNatal } from '../src/cigano/natal.js';
 import { consultaParaTexto, perguntasUsadas, type ConsultaCigano } from '../src/cigano/consulta.js';
 import { prefixoSeguro, promptDoCigano, separarResposta, type EtapaCigano } from '../src/cigano/persona.js';
-import { ORACULO_IDS, oraculoAstrologia, oraculoBuzios, oraculoCabala, oraculoCompatibilidade, oraculoNumerologia, oraculoOdu, oraculoTarot, promptMensagemFinal, promptOraculo, type OraculoId, type PreparoOraculo } from '../src/cigano/seteOraculos.js';
+import { repetirJogo, ORACULO_IDS, oraculoAstrologia, oraculoBuzios, oraculoCabala, oraculoCompatibilidade, oraculoNumerologia, oraculoOdu, oraculoTarot, promptMensagemFinal, promptOraculo, type OraculoId, type PreparoOraculo } from '../src/cigano/seteOraculos.js';
 
 /**
  * Magia do Tarot — o Reino Encantado das Cartas: tudo do Cigano numa função só.
@@ -220,6 +220,8 @@ const lido = await abrirLivro(oracleBookQuestions(rawDosBuzios(jogo.openCount), 
   res.end();
 }
 
+/** Sobe quando a leitura muda de verdade: as guardadas no aparelho são refeitas, com o mesmo jogo. */
+const VERSAO_LEITURA = 3;
 const LIVRO_FECHADO = 'O livro não abriu agora, e sem ele não faço a leitura.';
 
 /** Um dos 7 oráculos: calcula/joga agora e a IA escreve a leitura profunda daquele oráculo. */
@@ -233,8 +235,11 @@ async function oraculo(req: AuthenticatedRequest, res: Response) {
   const agora = Date.now();
   const pergunta = String(req.body?.pergunta || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
   const baralho = id === 'tarot' ? await baralhoDoDono() : [];
+  const mesmo = req.body?.jogo ? repetirJogo(id, req.body.jogo, dados, baralho, agora) : null;
+  if (req.body?.jogo && !mesmo) return res.status(400).json({ error: 'Não consegui reabrir este jogo. Toque em "Jogar de novo".' });
   const preparo: PreparoOraculo | null =
-    ehNovo(id) ? prepararNovo(id, dados, agora, pergunta)
+    mesmo ? mesmo
+    : ehNovo(id) ? prepararNovo(id, dados, agora, pergunta)
     : id === 'tarot' ? oraculoTarot(dados, baralho, agora)
       : id === 'astrologia' ? oraculoAstrologia(dados, agora)
         : id === 'numerologia' ? oraculoNumerologia(dados, agora)
@@ -246,14 +251,14 @@ async function oraculo(req: AuthenticatedRequest, res: Response) {
   const systemInstruction = promptOraculo(id, { nowMs: agora, nomeDono: String(req.user?.fullName || '').split(' ')[0] || null });
   const [livro, casa] = await Promise.all([
     trechoDoLivro(preparo.livro),
-    id === 'tarot' ? livroDasCartas(baralho.slice(0, preparo.fatos.length)) : livroDoOraculo(preparo, dados, outra, pergunta),
+    id === 'tarot' ? livroDasCartas(preparo.jogo?.tipo === 'cartas' ? preparo.jogo.cartas.map((c) => baralho.find((b) => b.id === c.id)!) : []) : livroDoOraculo(preparo, dados, outra, pergunta),
   ]);
   const pronto = comOrixasDoLivro(preparo, casa.texto);
   const publico = { id: pronto.id, titulo: pronto.titulo, fatos: pronto.fatos, jogo: pronto.jogo || null };
   // Sem o livro não há leitura: é melhor pedir de novo do que falar por conta própria.
   if (casa.falhou) return res.json({ oraculo: publico, leitura: null, erro: LIVRO_FECHADO });
   const r = await gerarLeitura(systemInstruction, `DADOS CALCULADOS DESTE ORÁCULO:\n${pronto.base}${casa.texto ? `\n${casa.texto}` : ''}${livro ? `\n\nLIVRO ANTIGO (só completa; onde discordar, valem os TRECHOS DOS LIVROS DA CASA):\n${livro}` : ''}\n\nEscreva agora a leitura completa.`, `oráculo ${id}`);
-  return res.json({ oraculo: publico, ...r, livro: { paginas: casa.paginas, falhou: false } });
+  return res.json({ oraculo: publico, ...r, livro: { paginas: casa.paginas, falhou: false, versao: VERSAO_LEITURA } });
 }
 
 /** Gera uma leitura longa com a corrente de modelos (cai para o próximo se um falhar). */

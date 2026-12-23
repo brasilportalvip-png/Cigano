@@ -54,15 +54,16 @@ export const cigano = {
   consulta: (id: string) => chamar<{ consulta: ConsultaPublica }>('consulta', { query: { id } }),
   cartas: () => chamar<{ cartas: CartaCigano[]; personalizadas: number }>('cartas'),
   salvarCarta: (c: { id: string; luz: string; sombra: string; conselho: string; minhaLeitura: string }) => chamar<{ ok: boolean; carta: CartaCigano }>('cartas', { body: c }),
-  oraculo: (id: string, dados: DadosNatais, outra?: DadosNatais | null, pergunta?: string) =>
-    chamar<{ oraculo: OraculoPublico; leitura: string | null; erro?: string; model?: string; livro?: LidoNoLivro }>('oraculo', { body: { id, dados, outra: outra || undefined, pergunta: pergunta || undefined } }),
+  /** `jogo`: lê de novo o mesmo jogo que já saiu, sem jogar outra vez. */
+  oraculo: (id: string, dados: DadosNatais, outra?: DadosNatais | null, pergunta?: string, jogo?: JogoOraculo | null) =>
+    chamar<{ oraculo: OraculoPublico; leitura: string | null; erro?: string; model?: string; livro?: LidoNoLivro }>('oraculo', { body: { id, dados, outra: outra || undefined, pergunta: pergunta || undefined, jogo: jogo || undefined } }),
   apagarConsulta: (id: string) => chamar<{ ok: boolean; nome: string; nascimento: string }>('apagarConsulta', { body: { id } }),
   mensagemFinal: (dados: DadosNatais, leituras: Array<{ titulo: string; leitura: string }>) =>
     chamar<{ leitura: string | null; erro?: string; model?: string }>('mensagem', { body: { dados, leituras } }),
 };
 
 /** As páginas do livro que a resposta usou (só para o dono conferir; não vai na cópia). */
-export interface LidoNoLivro { paginas: string[]; falhou: boolean }
+export interface LidoNoLivro { paginas: string[]; falhou: boolean; versao?: number }
 export interface FatoOraculo { rotulo: string; valor: string; detalhe?: string }
 export type JogoOraculo =
   | { tipo: 'cartas'; cartas: Array<{ casa: string; id: string; nome: string; imagem?: string }> }

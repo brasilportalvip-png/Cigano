@@ -19,15 +19,18 @@ const SORTEIAM = new Set<string>(['tarot', 'odu', 'buzios', ...NOVOS_ORACULOS.fi
 
 const chaveDe = (d: DadosNatais) => `cigano7:${d.fullName}|${d.birthDate}|${d.birthTime || ''}`;
 
-export const anjoAntigo = (e: Record<string, Estado>) => Boolean(e?.cabala?.oraculo && !e.cabala.oraculo.fatos.some((f) => f.rotulo === 'Anjo guardião' && f.detalhe?.includes('°')));
+/** Versão da leitura que o servidor escreve hoje (VERSAO_LEITURA em api/cigano.ts). */
+const VERSAO_LEITURA = 3;
+/** Os três que sorteiam e podem ser relidos com o mesmo jogo. */
+const RELE_MESMO_JOGO = new Set(['tarot', 'odu', 'buzios']);
+/** Leitura guardada de antes das correções do livro: é refeita sozinha, com o mesmo jogo. */
+export const leituraAntiga = (e?: Estado) => Boolean(e?.oraculo && e.leitura && (e.livro?.versao || 0) < VERSAO_LEITURA);
 
 function guardado(d: DadosNatais): Record<string, Estado> {
   try {
     const raw = localStorage.getItem(chaveDe(d));
     const v = raw ? JSON.parse(raw) : null;
     if (!v || Date.now() - v.em >= 7 * 86_400_000) return {};
-    // Leitura guardada com o anjo da tabela antiga (sem o grau do Sol): lê de novo pelo livro.
-    if (anjoAntigo(v.estados)) { const { cabala: _c, anjos: _a, ...resto } = v.estados; return resto; }
     return v.estados;
   } catch {
     return {};
@@ -37,6 +40,9 @@ function guardado(d: DadosNatais): Record<string, Estado> {
 function guardar(d: DadosNatais, estados: Record<string, Estado>) {
   try {
     const prontos = Object.fromEntries(Object.entries(estados).filter(([, e]) => e.status === 'pronto' && e.leitura));
+    // Releitura que falhou não apaga o que já estava guardado: o jogo da pessoa não se perde.
+    const antes = guardado(d);
+    for (const [id, e] of Object.entries(estados)) if (e.status !== 'pronto' && antes[id]) (prontos as Record<string, Estado>)[id] = antes[id];
     localStorage.setItem(chaveDe(d), JSON.stringify({ em: Date.now(), estados: prontos }));
   } catch { /* sem armazenamento */ }
 }
@@ -206,12 +212,12 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
   const [pergunta, setPergunta] = useState('');
   perguntaRef.current = pergunta;
 
-  const ler = useCallback(async (id: string, outraPessoa?: DadosNatais | null) => {
+  const ler = useCallback(async (id: string, outraPessoa?: DadosNatais | null, mesmoJogo?: Estado['oraculo']) => {
     const alvo = atual.current;
     setEstados((s) => ({ ...s, [id]: { status: 'carregando', oraculo: s[id]?.oraculo } }));
     try {
       const novo = NOVOS_ORACULOS.some((o) => o.id === id);
-      const r = await cigano.oraculo(id, alvo, outraPessoa, novo ? perguntaRef.current.trim() : undefined);
+      const r = await cigano.oraculo(id, alvo, outraPessoa, novo ? perguntaRef.current.trim() : undefined, mesmoJogo?.jogo);
       if (atual.current !== alvo) return;
       setEstados((s) => {
         const novo = { ...s, [id]: { status: r.leitura ? 'pronto' : 'erro', oraculo: r.oraculo, leitura: r.leitura, erro: r.erro, livro: r.livro } as Estado };
@@ -243,11 +249,16 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
     setEstados(salvos);
     setOutra(null);
     setPergunta('');
+    const antigas = SETE.filter((o) => o.id !== 'compatibilidade' && leituraAntiga(salvos[o.id]));
     let fin: string | null = null;
-    // A mensagem final também citava o anjo antigo: sem a Cabala guardada, ela é escrita de novo.
-    try { fin = salvos.cabala ? localStorage.getItem(`${chaveDe(dados)}:final`) : null; } catch { /* sem armazenamento */ }
+    // Se alguma leitura vai ser refeita pelo livro, a mensagem final também é escrita de novo.
+    try { fin = antigas.length ? null : localStorage.getItem(`${chaveDe(dados)}:final`); } catch { /* sem armazenamento */ }
     setFinal(fin ? { status: 'pronto', leitura: fin } : { status: 'carregando' });
-    for (const o of SETE) if (o.id !== 'compatibilidade' && !salvos[o.id]) void ler(o.id);
+    for (const o of SETE) {
+      if (o.id === 'compatibilidade') continue;
+      if (!salvos[o.id]) void ler(o.id);
+      else if (leituraAntiga(salvos[o.id])) void ler(o.id, null, RELE_MESMO_JOGO.has(o.id) ? salvos[o.id].oraculo : undefined);
+    }
   }, [dados.fullName, dados.birthDate, dados.birthTime, dados.birthPlace, ler]);
 
   // A mensagem final sai sozinha quando os 6 oráculos da pessoa terminam
@@ -306,8 +317,14 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
             </div>
           </div>
           {e?.oraculo && (
-            <div className="flex gap-1.5 shrink-0 pl-[52px] sm:pl-0">
+            <div className="flex flex-wrap gap-1.5 shrink-0 pl-[52px] sm:pl-0">
               <BotaoCopiar texto={() => textoParaCopiar(o.titulo, e, numero)} testId={`copiar-${o.id}`} />
+              {RELE_MESMO_JOGO.has(o.id) && (
+                <button type="button" aria-label={`Ler ${o.titulo} de novo, com o mesmo jogo`} data-testid={`reler-${o.id}`} onClick={() => void ler(o.id, null, e.oraculo)} disabled={e.status === 'carregando'}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#d4a937]/50 px-2.5 py-1 text-[11px] font-bold text-[#f5d67a] cursor-pointer disabled:opacity-50">
+                  <RefreshCw className="w-3.5 h-3.5" /> Ler de novo
+                </button>
+              )}
               <button type="button" aria-label={`Ler ${o.titulo} de novo`} onClick={() => void ler(o.id, o.id === 'compatibilidade' ? outra : undefined)} disabled={e.status === 'carregando'}
                 className="inline-flex items-center gap-1 rounded-full border border-[#d4a937]/50 px-2.5 py-1 text-[11px] font-bold text-[#f5d67a] cursor-pointer disabled:opacity-50">
                 <RefreshCw className="w-3.5 h-3.5" /> {SORTEIAM.has(o.id) ? 'Jogar de novo' : 'Ler de novo'}
@@ -342,7 +359,7 @@ export function SeteOraculos({ dados, comando, onAviso, onNova }: { dados: Dados
         )}
         {e?.status === 'pronto' && e.leitura && <div className="text-[15px] leading-relaxed text-slate-100"><TextoComRotulos texto={e.leitura} />{e.livro ? <PaginasDoLivro livro={e.livro} /> : <p className="mt-2 text-[11px] text-slate-400">Leitura antiga, de antes do livro. Toque em {SORTEIAM.has(o.id) ? '"Jogar de novo"' : '"Ler de novo"'} para ler pelo livro.</p>}</div>}
         {e?.status === 'erro' && (
-          <p className="text-sm text-pink-300">{e.erro || 'A leitura não veio agora.'} <button type="button" className="underline cursor-pointer" onClick={() => void ler(o.id, o.id === 'compatibilidade' ? outra : undefined)}>Tentar de novo</button></p>
+          <p className="text-sm text-pink-300">{e.erro || 'A leitura não veio agora.'} <button type="button" className="underline cursor-pointer" onClick={() => void ler(o.id, o.id === 'compatibilidade' ? outra : undefined, RELE_MESMO_JOGO.has(o.id) ? e.oraculo : undefined)}>Tentar de novo</button></p>
         )}
         {o.id === 'compatibilidade' && e?.oraculo && (
           <button type="button" className="mt-3 text-xs text-slate-400 underline cursor-pointer" onClick={() => { setOutra(null); setEstados((s) => { const n = { ...s }; delete n.compatibilidade; return n; }); }}>Comparar com outra pessoa</button>
